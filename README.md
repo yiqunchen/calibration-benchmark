@@ -105,8 +105,6 @@ so ensure that at least 300 MB of free disk space is available.
 | E3 paired differences | `e3_bootstrap_asymptotic_validation.ipynb` | `results/e3_bootstrap_asymptotic_mc_cell_differences.csv` |
 | Coverage comparison | `e3_bootstrap_asymptotic_validation.ipynb` | `figures/e3_bootstrap_asymptotic_mc_coverage.png` |
 | Mean interval width | `e3_bootstrap_asymptotic_validation.ipynb` | `figures/e3_bootstrap_asymptotic_mc_width.png` |
-| Boundary-touch rate | `e3_bootstrap_asymptotic_validation.ipynb` | `figures/e3_bootstrap_asymptotic_mc_boundary_touch_rate.png` |
-| Raw-outside rate | `e3_bootstrap_asymptotic_validation.ipynb` | `figures/e3_bootstrap_asymptotic_mc_raw_outside_rate.png` |
 
 ## Reproducibility notes
 
