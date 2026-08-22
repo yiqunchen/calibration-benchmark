@@ -28,8 +28,7 @@ The canonical benchmark compares eight estimators:
 | Label | Method |
 |---|---|
 | E0 | Classify and count |
-| E1 | Raw corrected count |
-| E2 | Delta-method Wald interval |
+| E1/E2 | Raw corrected count with Delta-method Wald interval |
 | E3 | Projected corrected count with parametric-bootstrap interval |
 | E4 | Matched shrinkage corrected count |
 | E5 | Independent beta-moment projection |
