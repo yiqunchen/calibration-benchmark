@@ -1,0 +1,13 @@
+* text=auto
+
+# Keep repository text files consistent across Windows, macOS, and Linux.
+*.py text eol=lf
+*.ipynb text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+
+# Generated figures are binary files and must not be line-normalized.
+*.png binary
+*.pdf binary

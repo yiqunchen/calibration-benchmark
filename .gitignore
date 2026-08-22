@@ -1,0 +1,62 @@
+# Python caches and compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local Python environments and secrets
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Jupyter runtime and checkpoints
+.ipynb_checkpoints/
+.jupyter_runtime/
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local Codex/agent working files
+.codex/
+.codex_tmp/
+.agents/
+
+# Temporary and locally generated working artifacts
+tmp/
+output/
+revisions/
+executed/
+figures/quick/
+results/quick/
+*.tmp
+
+# Figure notebooks generate both formats; PNG is kept for GitHub preview while
+# the reproducible PDF copies remain local.
+figures/*.pdf
+
+# Development and document-rendering helpers that are not part of the
+# canonical reproduction workflow
+scripts/render_e3_image.py
+scripts/render_e7_concise_image.py
+scripts/render_rewrite_pdf.py
+scripts/rerun_e6_e7_single_chain_diagnostics.py
+scripts/revise_binary_notebook.py
+scripts/update_single_chain_diagnostics.py
+
+# Large replicate-level simulation outputs.
+# These files are reproducible from the notebooks and should not be stored in
+# ordinary Git. Small summaries, figures, diagnostics by cell, and JSON run
+# configurations remain trackable.
+results/**/*_rows.csv
+results/**/replicate_results.csv
+results/**/cimh_replicate_diagnostics*.csv
+results/**/e6_e7_rerun_results*.csv
+
+# Superseded validation/rerun summaries retained only in the local workspace
+results/e3_bootstrap_asymptotic_validation_*.csv
+results/prevalence_binary_e0_e7_cimh_v2/*_single_chain.csv
+results/prevalence_binary_e0_e7_cimh_v2/cimh_single_chain_diagnostics_config.json
