@@ -39,7 +39,7 @@
     "sampler": "collapsed independence Metropolis-Hastings",
     "proposal": "independent calibration-posterior Betas for f and t",
     "conditional_pi": "exact truncated-Beta q draw and affine transform",
-    "diagnostics": "single-chain split-Rhat and Geyer ESS for pi; descriptive only"
+    "diagnostics": "pi-only split-half Rhat, mean ESS, and 0.025/0.975 quantile ESS"
   },
   "component_specification": {
     "E5": {
@@ -133,13 +133,12 @@
   },
   "methods": {
     "E0": "classify-and-count",
-    "E1": "raw corrected count",
-    "E2": "delta-method Wald interval",
+    "E1/E2": "raw corrected count",
     "E3": "constrained bootstrap",
     "E4": "matched shrinkage corrected count",
     "E5": "moment projection",
     "E6": "full weak-prior Bayesian likelihood posterior",
     "E7": "shrinkage full Bayesian likelihood posterior"
   },
-  "elapsed_seconds": 2296.5464358329773
+  "elapsed_seconds": 2467.4270136356354
 }
