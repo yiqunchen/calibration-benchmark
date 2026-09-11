@@ -7,3 +7,4 @@ ipykernel==6.29.5
 nbconvert==7.16.4
 notebook==7.2.2
 jupyterlab==4.2.5
+cmdstanpy==1.2.5
