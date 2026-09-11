@@ -56,6 +56,16 @@ results/**/replicate_results.csv
 results/**/cimh_replicate_diagnostics*.csv
 results/**/e6_e7_rerun_results*.csv
 
+# Local resume checkpoints and Stan working files are not publication artifacts.
+# Retain checkpoints on disk because the resume code reads them directly.
+results/**/checkpoints/
+results/**/stan_work/
+results/**/stan_draws/
+results/**/stan_replicate_diagnostics.csv
+
+# K=5 analysis reports and figures are not part of the requested publication.
+results/prevalence_k5_random_calibration_stan/*/analysis/
+
 # Superseded validation/rerun summaries retained only in the local workspace
 results/e3_bootstrap_asymptotic_validation_*.csv
 results/prevalence_binary_e0_e7_cimh_v2/*_single_chain.csv
