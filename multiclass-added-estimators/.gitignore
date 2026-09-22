@@ -1,0 +1,9 @@
+.venv/
+.mplconfig/
+__pycache__/
+build/
+.cmdstan/
+*.sqlite*
+*.lock
+results/local*/
+pilot-results/

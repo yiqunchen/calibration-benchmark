@@ -1,0 +1,10 @@
+.venv/
+.mplconfig/
+__pycache__/
+build/
+.cmdstan/
+*.sqlite*
+*.lock
+results/local*/
+pilot-results/
+results/**/verified_paired_mse_comparisons.csv

@@ -1,0 +1,108 @@
+{
+  "scenarios": {
+    "R1": {
+      "label": "balanced/good",
+      "pi": 0.5,
+      "accuracy": 0.85
+    },
+    "R2": {
+      "label": "skewed/good",
+      "pi": 0.2,
+      "accuracy": 0.85
+    },
+    "R3": {
+      "label": "strongly skewed/good",
+      "pi": 0.1,
+      "accuracy": 0.85
+    },
+    "R4": {
+      "label": "skewed/moderate",
+      "pi": 0.2,
+      "accuracy": 0.65
+    }
+  },
+  "settings": [
+    [
+      "Sufficient",
+      5000,
+      200,
+      1000
+    ],
+    [
+      "Cal.-limited",
+      5000,
+      100,
+      500
+    ],
+    [
+      "Target-limited",
+      500,
+      200,
+      1000
+    ],
+    [
+      "Limited",
+      500,
+      100,
+      500
+    ]
+  ],
+  "replications": 2000,
+  "methods": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "MLE",
+    "PPI",
+    "Labels"
+  ],
+  "sampling": {
+    "chains": 4,
+    "warmup": 1000,
+    "draws": 3000,
+    "adapt_delta": 0.9
+  },
+  "seed": 2026,
+  "bootstrap_draws": 1500,
+  "component_draws": 4000,
+  "source_sha256": {
+    "added-simulation/binary-random-calibration/run_production.py": "7bd39501c3d604724cb6e65b21042024cc2ee36c17db9e4e0e2922101d6263da",
+    "added-simulation/binary-random-calibration/production_report.py": "858ebe0c2f0bf018e29c29fa2486e89545c81aab0e60240ace7e9dcb4e226a29",
+    "added-simulation/binary-random-calibration/run_pilot.py": "d2f2b2d784b91eb57c583fc2d213af0645dd274e6411622a3296c7f89c514abf",
+    "added-simulation/binary-random-calibration/binary_core.py": "5c3b9ca4a2bc980e8277459ac420e96e15de4038dbd1180465851e732d49e0f8",
+    "added-simulation/run_experiment.py": "1e36c16a390928634660de19608e10449d91fbf34ab8c0eabc650fbe5ed5b779",
+    "scripts/prevalence_k5_parallel.py": "68b530ff072f3a8ecd642772d66ec9cff76e907d754b060e27890d712f66714f"
+  },
+  "software": {
+    "python": "3.11.5",
+    "numpy": "1.26.4",
+    "pandas": "2.2.2",
+    "scipy": "1.10.1",
+    "arviz": "0.20.0",
+    "cmdstanpy": "1.2.5"
+  },
+  "raw_draw_policy": "Retain rep=0 and 1999 in every cell, plus all flagged/failed fits.",
+  "failure_policy": "Save first attempt; no data replacement or automatic selective refitting.",
+  "fingerprint": "e37ce8cd876a15fa63dd3dda4df71dd80adaf9651ed8cf8746fec899a229e6ce",
+  "status": "complete",
+  "pid": 68134,
+  "workers": 2,
+  "expected_datasets": 32000,
+  "reused_datasets": 0,
+  "started_utc": "2026-09-22T01:14:49.127137+00:00",
+  "attempts_history": [],
+  "completed_datasets": 32000,
+  "elapsed_seconds": 9410.226676332997,
+  "updated_utc": "2026-09-22T03:51:39.353807+00:00",
+  "bayesian_fits_failed": 0,
+  "bayesian_fits_flagged": 0,
+  "estimated_remaining_hours": 0.0,
+  "cmdstan_version": [
+    2,
+    35
+  ],
+  "executable_sha256": "7ed65a51d28572e052cffe2ca7acfddf533b535e551a230e8fc82ae93138b4e1"
+}

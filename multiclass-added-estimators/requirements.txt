@@ -1,0 +1,6 @@
+numpy==1.26.4
+scipy==1.10.1
+pandas==2.2.2
+matplotlib==3.10.8
+cmdstanpy==1.2.5
+stanio==0.5.1

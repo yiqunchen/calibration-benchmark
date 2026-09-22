@@ -1,0 +1,28 @@
+{
+  "status": "pass",
+  "datasets": 32000,
+  "method_class_rows": 576000,
+  "bayesian_fits": 64000,
+  "checks": [
+    "original source snapshot hashes",
+    "packaged artifact hashes (when manifest present)",
+    "checkpoint checksums (when database present)",
+    "all count draws replayed from seeds",
+    "sample sizes and true parameters",
+    "complete unique results",
+    "summaries independently recomputed",
+    "baseline formulas and class complementarity",
+    "Bayesian diagnostic thresholds"
+  ],
+  "max_rhat": 1.0040252464863484,
+  "min_bulk_ess": 4012.6289781566143,
+  "min_tail_ess": 3498.6869671722884,
+  "min_bfmi": 0.8463490666522298,
+  "divergences": 0,
+  "treedepth_hits": 0,
+  "minimum_calibration_class_size": 30,
+  "coverage_range_excluding_E0": [
+    0.935,
+    0.968
+  ]
+}

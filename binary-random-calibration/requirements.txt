@@ -1,0 +1,6 @@
+-r ../multiclass-added-estimators/requirements.txt
+arviz==0.20.0
+xarray==2023.6.0
+xarray-einstats==0.6.0
+h5netcdf==1.8.1
+# Install CmdStan 2.35.0 separately; see README.md.

@@ -1,0 +1,279 @@
+{
+  "run_id": "full_20260922T011446_433534Z",
+  "description": "Lossless exports of completed run; original scientific source snapshots retained.",
+  "files": {
+    "replicate_results.csv.gz": {
+      "uncompressed_sha256": "2485bc1f721dedcea27ad40c52228ab390af32214eb5d0d554a1474a8b045c96",
+      "uncompressed_bytes": 97390297,
+      "sha256": "0be2933b5f54569d0018fcaace3b6fc63a077872e1d2eccbb42a0fc729f16d7c",
+      "bytes": 17547809
+    },
+    "simulated_counts.csv.gz": {
+      "uncompressed_sha256": "6492d24b897dd8c7e5d56383932e7b36c7e6930c4d28d9747274dd0b3c141275",
+      "uncompressed_bytes": 5692103,
+      "sha256": "b1d30fe9dcc4b0700c3373daf5b88a18ec2adf29f534267c4a5727c19efc026c",
+      "bytes": 2083307
+    },
+    "stan_diagnostics.csv.gz": {
+      "uncompressed_sha256": "5d8517380a7e11db939bcdcf3721841a9f70de1467c69f81e06c9a1be726bddb",
+      "uncompressed_bytes": 64380768,
+      "sha256": "68e14380b9c3e8fb40e8f17d638917d772df48546258891fe8ba439a52d92237",
+      "bytes": 16905619
+    },
+    "posterior-audit/R1_N5000_m1000_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "b9642c3fb432fe71e11153107df7b39bd7db1fedd94299c64451c53357a2ea24",
+      "bytes": 2538084
+    },
+    "posterior-audit/R1_N5000_m1000_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "80f32b7d613725a42deb0f19cd0686b041e1a5c08271d916fce9fabe35a79e8b",
+      "bytes": 2531621
+    },
+    "posterior-audit/R1_N5000_m500_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "20d9e309170ef5ecf50ad39e4243d1216cba8eb9cb3a64268065f78cfbe52232",
+      "bytes": 2547631
+    },
+    "posterior-audit/R1_N5000_m500_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "9141f1ae02afc4f5d81fd14bfb1795bc6ecaeb717477690b83ebc7bba41ca1d5",
+      "bytes": 2546032
+    },
+    "posterior-audit/R1_N500_m1000_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "6c77f590e1f9b0dd72581611f1cf5db83b333519a521b393a20ffa171a02358e",
+      "bytes": 2513056
+    },
+    "posterior-audit/R1_N500_m1000_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "d2e4bf54affff5e62ade5be303525c45f3b9df978f10acae38d5fa3a2489e7c0",
+      "bytes": 2517771
+    },
+    "posterior-audit/R1_N500_m500_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "bb5e32c1fa69d021db0ff96f1f4ec87af39d286a55bcf181634050bd9f4993c7",
+      "bytes": 2547322
+    },
+    "posterior-audit/R1_N500_m500_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "45e59cdbfd63e125a877dd71cae77c38f44ef3f655edb7957ff2b3b3795dc26f",
+      "bytes": 2556769
+    },
+    "posterior-audit/R2_N5000_m1000_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "3125d552d8affe37b2043826dd0d442e1357915e6ae8b9a47c222c2650dbb3a1",
+      "bytes": 2547997
+    },
+    "posterior-audit/R2_N5000_m1000_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "3fbe1c70783ea155c562e822e5ace4df763c92a78d847096072467d40b6cacea",
+      "bytes": 2541349
+    },
+    "posterior-audit/R2_N5000_m500_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "1dfef6fe45212cb292289c8b2dbca6905609b6ed886fd2bf17d4330316d3aba4",
+      "bytes": 2556327
+    },
+    "posterior-audit/R2_N5000_m500_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "9491d9f4175581f2a842a00640afe93db4bd52631a8aacd7a512fb30e4248888",
+      "bytes": 2550295
+    },
+    "posterior-audit/R2_N500_m1000_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "b4b606e8858cff52a0cac2fcb2f2f94dfd10aef839f9b30a26b937b2a427e485",
+      "bytes": 2533071
+    },
+    "posterior-audit/R2_N500_m1000_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "8477e2ae3c07f76810a81b8d40b3cdcc243fefdbbf1338dfca4a9a802d964766",
+      "bytes": 2534861
+    },
+    "posterior-audit/R2_N500_m500_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "41146093961c50c691b2f5d304a9661eb52aeb8faba8164e1267af583141dd25",
+      "bytes": 2557415
+    },
+    "posterior-audit/R2_N500_m500_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "99828e7e309881fa9061bc6fa3666ebf59dc1b2b1fd6499fa8fce7058f383d8b",
+      "bytes": 2553420
+    },
+    "posterior-audit/R3_N5000_m1000_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "156f195e88b652e3be977d89ae68fe0a40e5c51e7a90efb0544fcdf02f5c1f74",
+      "bytes": 2552004
+    },
+    "posterior-audit/R3_N5000_m1000_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "5a9aefafefcec04455c209b33c5f7a2a27dc3b7bab5db59c0136459d4cb6b570",
+      "bytes": 2540317
+    },
+    "posterior-audit/R3_N5000_m500_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "894824d6aafdf9c2b8ce6856c3a079e684b05113ee3e7a5ffae96952159caf68",
+      "bytes": 2568130
+    },
+    "posterior-audit/R3_N5000_m500_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "9cf5382d16ea52b84cb11d6c8bf8f33b6a9adb2f950a7b8cde2288b0dc5482db",
+      "bytes": 2548963
+    },
+    "posterior-audit/R3_N500_m1000_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "f190d78d5a28d5c178827de1aed31a7ef42e26ddef1ff58be8a9362b4c3b29a4",
+      "bytes": 2537044
+    },
+    "posterior-audit/R3_N500_m1000_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "ca6a53948274ad0830bc1bc66dcee5d045bdfff64ed0134544bad16261a254b2",
+      "bytes": 2549812
+    },
+    "posterior-audit/R3_N500_m500_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "7be524832bf3a5085616b1237cecc959b8bb689603eedad6e9579e0d8a92bc05",
+      "bytes": 2556073
+    },
+    "posterior-audit/R3_N500_m500_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "ad775e6c8b6fddb6df6c4ff5b1727c146766c0acd8e962d0cb22f0d83c29e77b",
+      "bytes": 2567746
+    },
+    "posterior-audit/R4_N5000_m1000_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "e6871d7fc7f35c627c59e1ba9f640d9e009248a7570c7d7ac9496505dcc3c610",
+      "bytes": 2544795
+    },
+    "posterior-audit/R4_N5000_m1000_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "3bc11ba336bde4c96aa2a13fedab29e18c86bb4aa8bff0409e98b2985849c331",
+      "bytes": 2553190
+    },
+    "posterior-audit/R4_N5000_m500_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "59a2342c4aeee9c609f4818eb7059300c82fc11dcb1f34c5aabd52fd101f09c3",
+      "bytes": 2559533
+    },
+    "posterior-audit/R4_N5000_m500_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "9291db655f75ea3a821ac46330451e8bc5f213fee37cb05e904c661c6ebcd111",
+      "bytes": 2558894
+    },
+    "posterior-audit/R4_N500_m1000_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "4af0a5b0a45d761ef629ebf7c951e17203182a16ca16573923dedcd4cc8c1b27",
+      "bytes": 2536026
+    },
+    "posterior-audit/R4_N500_m1000_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "0c975502f0db139b2d054159dcd8950da64fef51965c08e730c3bdc5de84d98c",
+      "bytes": 2540960
+    },
+    "posterior-audit/R4_N500_m500_r0000.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "65173ff5858067a60fcafc6d9c69e738826461008ca1adba18037c5d88f112f7",
+      "bytes": 2560365
+    },
+    "posterior-audit/R4_N500_m500_r1999.tar.gz": {
+      "chain_csvs": 8,
+      "parameter_summary_csvs": 2,
+      "sha256": "1737e813477e19734170478d1b1ea1c8111f4646392cafd6e350d92334fbf30b",
+      "bytes": 2569445
+    },
+    "audit_results.json": {
+      "sha256": "85bcf85e9a199fbc45642bd1256b77589f572138d261786514a799f35f354f08",
+      "bytes": 705
+    },
+    "clipping_check.csv": {
+      "sha256": "843a49efcd4b5ba10b7ed6fe8c512c99351db589598802cace7e8b3e00f9569f",
+      "bytes": 8018
+    },
+    "diagnostic_summary.csv": {
+      "sha256": "4531ce2296984233c9e4850763dfe49fc6e99922efe7942178c3946c20c38b33",
+      "bytes": 156
+    },
+    "paired_mse_comparisons.csv": {
+      "sha256": "7e5d6c155edc67bff76ba8ae6804b74dd03c8f3522421c243a3a32f02570e804",
+      "bytes": 8320
+    },
+    "random_calibration.stan": {
+      "sha256": "7350fa07044b582c2847a35deed49a0e1a343ab94dbffc5f93daa57331cd3692",
+      "bytes": 579
+    },
+    "run_config.json": {
+      "sha256": "bc0d51b07711bb120b5a59d8d852a3fa0b3e7a350157fbc09a54d8501edbd062",
+      "bytes": 2750
+    },
+    "source_snapshot/binary_core.py": {
+      "sha256": "5c3b9ca4a2bc980e8277459ac420e96e15de4038dbd1180465851e732d49e0f8",
+      "bytes": 8353
+    },
+    "source_snapshot/prevalence_k5_parallel.py": {
+      "sha256": "68b530ff072f3a8ecd642772d66ec9cff76e907d754b060e27890d712f66714f",
+      "bytes": 43959
+    },
+    "source_snapshot/production_report.py": {
+      "sha256": "858ebe0c2f0bf018e29c29fa2486e89545c81aab0e60240ace7e9dcb4e226a29",
+      "bytes": 5113
+    },
+    "source_snapshot/run_experiment.py": {
+      "sha256": "1e36c16a390928634660de19608e10449d91fbf34ab8c0eabc650fbe5ed5b779",
+      "bytes": 11680
+    },
+    "source_snapshot/run_pilot.py": {
+      "sha256": "d2f2b2d784b91eb57c583fc2d213af0645dd274e6411622a3296c7f89c514abf",
+      "bytes": 10036
+    },
+    "source_snapshot/run_production.py": {
+      "sha256": "7bd39501c3d604724cb6e65b21042024cc2ee36c17db9e4e0e2922101d6263da",
+      "bytes": 12247
+    },
+    "summary.csv": {
+      "sha256": "ce8d80e8c3bcd4742f7ecf8b598bf8b85ac3e20edc25dea30ce61ebd0e4a2d2d",
+      "bytes": 29072
+    },
+    "publication_audit.json": {
+      "sha256": "d338ac24566839e56b0ee41bd8744d3c8e3551d69421fece42ab38d0500bb5c5",
+      "bytes": 799
+    }
+  },
+  "omitted": [
+    "duplicate SQLite restart database and locks",
+    "compiler/toolchain and virtual environment",
+    "pilot/smoke runs",
+    "write-ups, report builders, report figures",
+    "Stan stdout logs (retained chain CSVs included)"
+  ]
+}
