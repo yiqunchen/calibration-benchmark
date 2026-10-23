@@ -1,0 +1,37 @@
+{
+  "repository": "https://github.com/yiqunchen/calibration-benchmark",
+  "reference_commit": "2aa8541cab90bdb3749c2f78be4863504d8910fd",
+  "notebook_last_change": "658b4367acb1d68ebdc716f7ad406dc4f2ba0750",
+  "files": [
+    {
+      "repository_path": "notebooks/e3_bootstrap_asymptotic_validation.ipynb",
+      "local_name": "e3_bootstrap_asymptotic_validation.ipynb",
+      "sha256": "58ed43bde9b02058116a7024aae818482daab7658da022f0ad64d066d317d714",
+      "size_bytes": 553986
+    },
+    {
+      "repository_path": "results/e3_bootstrap_asymptotic_mc_summary.csv",
+      "local_name": "e3_bootstrap_asymptotic_mc_summary.csv",
+      "sha256": "57b3a15856ce53b441395ff053ca41a753f8e157e0eca51c464e513ae6758372",
+      "size_bytes": 14871
+    },
+    {
+      "repository_path": "results/e3_bootstrap_asymptotic_mc_cell_differences.csv",
+      "local_name": "e3_bootstrap_asymptotic_mc_cell_differences.csv",
+      "sha256": "69a3d66ef50ebd8c7ef262bb9a8da05f1d70045363c9ccd8689310e6d7bbd7ff",
+      "size_bytes": 6262
+    },
+    {
+      "repository_path": "figures/e3_bootstrap_asymptotic_mc_coverage.png",
+      "local_name": "e3_bootstrap_asymptotic_mc_coverage.png",
+      "sha256": "0d9811e4dd075a7ddaa3c1798d88fa3c6a01ffd18a2cebb5c809d8163d7edc84",
+      "size_bytes": 328719
+    },
+    {
+      "repository_path": "figures/e3_bootstrap_asymptotic_mc_width.png",
+      "local_name": "e3_bootstrap_asymptotic_mc_width.png",
+      "sha256": "5b36a53794976404acb17a1b9c50b4e0054dd4ccd387bbd5614d2722262a2111",
+      "size_bytes": 621440
+    }
+  ]
+}

@@ -113,19 +113,24 @@ def _binary_bootstrap_counts(V, C, *, n_bootstrap, rng, calibration_design="rand
 
 
 def _bootstrap(V, C, *, pseudocount, n_bootstrap, rng, tol, probs,
-               calibration_design="random"):
+               calibration_design="random", bootstrap_invalid="fail"):
     Vstar, Cstar = _binary_bootstrap_counts(
         V, C, n_bootstrap=n_bootstrap, rng=rng, calibration_design=calibration_design)
     f, t = _rates(Cstar, pseudocount=pseudocount)
     draws = _clip01(_raw_corrected_count(Vstar[:, 1] / V.sum(), f, t, tol=tol))
     usable = np.isfinite(draws)
     diagnostics = {"draws_requested": n_bootstrap, "draws_usable": int(usable.sum()),
+                   "draws_invalid": int((~usable).sum()),
+                   "bootstrap_invalid": bootstrap_invalid,
                    "empty_row_draws": int(np.any(Cstar.sum(axis=2) == 0, axis=1).sum()),
                    "nonidentifiable_draws": int((np.abs(t - f) <= tol).sum())}
-    # Production reference policy: dropping invalid draws would change the
-    # reference distribution. A failed attempt therefore invalidates the CI.
+    # Dropping invalid draws changes the reference distribution and is opt-in.
+    # The historical notebook's nanquantile policy conditions on usable draws.
     if not usable.all():
-        return (float("nan"), float("nan")), "bootstrap_incomplete", diagnostics
+        if bootstrap_invalid == "fail" or not usable.any():
+            return (float("nan"), float("nan")), "bootstrap_incomplete", diagnostics
+        bounds = tuple(float(x) for x in np.quantile(draws[usable], probs))
+        return bounds, "bootstrap_partial", diagnostics
     return tuple(float(x) for x in np.quantile(draws, probs)), "ok", diagnostics
 
 
@@ -194,6 +199,7 @@ def estimate_prevalence(
     n_bootstrap=1500, n_draws=4000, strength=20., anchor_epsilon=.05,
     component_prior=(1., 1.), iterations=4000, burn_in=1000, thin=1,
     chains=None, rng=None, tol=1e-12, bayes_backend="auto", stan_directory=None,
+    bootstrap_invalid="fail",
 ) -> BinaryResult:
     """Estimate positive-class prevalence using one selected method.
 
@@ -222,6 +228,13 @@ def estimate_prevalence(
         NumPy RNG state is untouched. Bootstrap sampling order is target then C.
     n_bootstrap, n_draws : int
         Bootstrap attempts and independent component draws, respectively.
+    bootstrap_invalid : {"fail", "omit"}
+        "fail" (the default) makes percentile bounds undefined if any
+        bootstrap draw is undefined. "omit" reproduces the original
+        notebook's finite-draw quantiles and reports ``bootstrap_partial``
+        when any draw is omitted. Both policies report
+        ``bootstrap_incomplete`` if no draw is usable. "omit" is valid only
+        when a percentile bootstrap interval is selected.
     strength, anchor_epsilon : float
         Calibration row pseudocount strength and softened-identity error rate.
         Used only for shrinkage methods. Epsilon must be in (0, 0.5).
@@ -298,11 +311,17 @@ def estimate_prevalence(
         allowed.add("asymptotic")
     if not isinstance(selected_interval, (str, type(None))) or selected_interval not in allowed:
         raise ValueError(f"interval is incompatible with {method}; allowed: {list(allowed)}")
+    if not isinstance(bootstrap_invalid, str) or bootstrap_invalid not in ("fail", "omit"):
+        raise ValueError("bootstrap_invalid must be 'fail' or 'omit'")
+    if bootstrap_invalid != "fail" and selected_interval != "percentile":
+        raise ValueError("bootstrap_invalid='omit' requires a percentile bootstrap interval")
     settings = {"calibration_design": calibration_design,
                 "population_model": ("matched_prevalence" if calibration_design == "random"
                                      else "conditional_fixed_rows"),
                 "tol": tol, "n_target": int(V.sum()),
                 "n_calibration": None if C is None else int(C.sum())}
+    if selected_interval == "percentile":
+        settings["bootstrap_invalid"] = bootstrap_invalid
     if calibration_design == "stratified" and C is not None:
         settings["calibration_row_totals"] = tuple(int(n) for n in C.sum(axis=1))
     if isinstance(rng, (int, np.integer)):
@@ -349,7 +368,8 @@ def estimate_prevalence(
             elif selected_interval == "percentile":
                 bounds, status, bootstrap_diagnostics = _bootstrap(
                     V, C, pseudocount=pseudo, n_bootstrap=n_bootstrap,
-                    rng=generator, tol=tol, probs=probs, calibration_design=calibration_design)
+                    rng=generator, tol=tol, probs=probs, calibration_design=calibration_design,
+                    bootstrap_invalid=bootstrap_invalid)
                 diagnostics.update(bootstrap_diagnostics)
     elif method == "moment_propagation":
         n_draws = _positive_int(n_draws, "n_draws", minimum=2)
