@@ -11,7 +11,9 @@ likelihood maximizers (numerically within the declared likelihood tolerance).
 CCC/S-CCC/MLE attempt all 1500 bootstrap fits and use all successful fits
 when at least 1200 succeed; no redraws or replacements. Below threshold,
 retain the original point estimate and mark the interval unavailable.
-Intervals must lie in [0,1]. Bayes/S-Bayes use four chains, 2000 warmup and
+Finite ordered intervals are retained even outside [0,1]. PPI points and
+bootstrap fits are projected onto the simplex before percentile intervals.
+Bayes/S-Bayes use four chains, 2000 warmup and
 4000 sampling draws per chain; every p component needs R_hat < 1.01 and
 bulk ESS >= 400, otherwise the entire method result is unavailable.
 Simulation design and random stream construction are unchanged.
@@ -521,11 +523,109 @@ def mle_initial_values(calibration):
         yield np.r_[peaked, initial_matrix.ravel()]
 
 
-def mle_estimate(target, calibration):
+def mle_interior_initial_values(target, calibration):
+    """Extra starts with target-supported prediction columns.
+
+    An almost-empty fitted prediction column can give enormous scores when
+    target counts in that column are positive. Mixing the empirical rows with
+    a positive target distribution avoids this initialization problem. These
+    values are starts only; no pseudocounts enter the likelihood.
+    """
+    target_distribution = (target + .1) / (target.sum() + .1 * K)
+    matrix = (.85 * ccc_calibration_matrix(calibration)
+              + .15 * target_distribution[None, :])
+    yield np.r_[np.full(K, 1 / K), matrix.ravel()]
+    labels = (calibration.sum(axis=1) + .5) / (calibration.sum() + .5 * K)
+    yield np.r_[labels, matrix.ravel()]
+    for i in range(K):
+        peaked = np.full(K, .05 / (K - 1))
+        peaked[i] = .95
+        yield np.r_[peaked, matrix.ravel()]
+
+
+def mle_alternating_start(target, calibration, start, max_cycles=40):
+    """Alternate the concave pi and M subproblems, returning a joint-fit start.
+
+    Each accepted block update is feasible and nondecreasing in likelihood.
+    Alternating updates can still converge to a nonglobal stationary point;
+    a joint optimization and multistart comparison must follow them.
+    The returned trace is useful for checking monotonicity in small tests.
+    """
+    p, matrix = start[:K].copy(), start[K:].reshape(K, K).copy()
+    positive_v, positive_c = target > 0, calibration > 0
+    n_target = float(target.sum())
+    total = n_target + calibration.sum()
+    row_equalities = np.zeros((K, K * K))
+    for i in range(K):
+        row_equalities[i, K * i:K * (i + 1)] = 1
+
+    def p_objective(point):
+        q = matrix.T @ point
+        if np.any(q[positive_v] <= 0):
+            return np.inf, np.zeros(K)
+        score = np.divide(target, q, out=np.zeros(K), where=positive_v)
+        loss = -np.sum(target[positive_v] * np.log(q[positive_v])) / n_target
+        return loss, -matrix @ score / n_target
+
+    def matrix_objective(values):
+        rows = values.reshape(K, K)
+        likelihood = mle_log_likelihood(target, calibration, p, rows)
+        if not np.isfinite(likelihood):
+            return np.inf, np.zeros(K * K)
+        q = rows.T @ p
+        score_q = np.divide(target, q, out=np.zeros(K), where=positive_v)
+        score_m = np.divide(calibration, rows, out=np.zeros((K, K)), where=positive_c)
+        return -likelihood / total, -(score_m + p[:, None] * score_q).ravel() / total
+
+    likelihood = mle_log_likelihood(target, calibration, p, matrix)
+    trace = [likelihood]
+    for _ in range(max_cycles):
+        fit = minimize(p_objective, p, jac=True, method="SLSQP",
+                       bounds=[(0, 1)] * K,
+                       constraints=[dict(type="eq", fun=lambda z: z.sum() - 1,
+                                         jac=lambda z: np.ones(K))],
+                       options=dict(ftol=1e-13, maxiter=500))
+        if not fit.success:
+            break
+        try:
+            candidate = clean_simplex_roundoff(fit.x)
+        except ArithmeticError:
+            break
+        candidate_likelihood = mle_log_likelihood(target, calibration, candidate, matrix)
+        if not np.isfinite(candidate_likelihood) or candidate_likelihood < likelihood:
+            break
+        p = candidate
+        trace.append(candidate_likelihood)
+        fit = minimize(matrix_objective, matrix.ravel(), jac=True, method="SLSQP",
+                       bounds=[(0, 1)] * (K * K),
+                       constraints=[dict(type="eq", fun=lambda z: row_equalities @ z - 1,
+                                         jac=lambda z: row_equalities)],
+                       options=dict(ftol=1e-13, maxiter=1000))
+        if not fit.success:
+            break
+        try:
+            rows = np.stack([clean_simplex_roundoff(row)
+                             for row in fit.x.reshape(K, K)])
+        except ArithmeticError:
+            break
+        new_likelihood = mle_log_likelihood(target, calibration, p, rows)
+        if not np.isfinite(new_likelihood) or new_likelihood < candidate_likelihood:
+            break
+        matrix = rows
+        trace.append(new_likelihood)
+        if new_likelihood - likelihood < 1e-9:
+            break
+        likelihood = new_likelihood
+    return np.r_[p, matrix.ravel()], np.asarray(trace)
+
+
+def mle_estimate(target, calibration, initial_fit=None, *, alternating=False):
     """Joint label-shift MLE, then minimum ||pi||^2 at the best likelihood.
 
     rho profiles out as n/m. The saturated branch is globally certified.
-    Otherwise K+2 starts and refinement find the best numerical likelihood;
+    Otherwise retain the original K+2 starts, add K+2 interior starts and
+    an optional original-data fit, and refine the best numerical likelihood.
+    Optional alternating convex block fits provide additional starts;
     finite multistart is NOT a proof of global optimality. The second stage
     constrains the likelihood (within MLE_LIKELIHOOD_TOL per observation),
     varies BOTH pi and M, and never adds a ridge term to the likelihood.
@@ -604,7 +704,21 @@ def mle_estimate(target, calibration):
                 return None
         return candidate
 
-    candidates = [candidate for start in mle_initial_values(calibration)
+    starts = list(mle_initial_values(calibration))
+    if initial_fit is not None:
+        initial_p, initial_matrix = initial_fit
+        initial_p = clean_simplex_roundoff(initial_p)
+        initial_matrix = np.stack([clean_simplex_roundoff(row) for row in initial_matrix])
+        if initial_matrix.shape != (K, K):
+            raise ValueError("MLE warm start requires a K by K matrix.")
+        starts.append(np.r_[initial_p, initial_matrix.ravel()])
+    interior = list(mle_interior_initial_values(target, calibration))
+    starts.extend(interior)
+    if alternating:
+        for start in interior:
+            refined, _ = mle_alternating_start(target, calibration, start)
+            starts.append(refined)
+    candidates = [candidate for start in starts
                   if (candidate := optimize(start)) is not None]
     if not candidates:
         raise ArithmeticError("MLE: no converged feasible multistart fit.")
@@ -656,7 +770,7 @@ def mle_estimate(target, calibration):
     raise ArithmeticError("MLE likelihood kept improving during minimum-norm refinement.")
 
 
-def mle_bootstrap_from_draws(target_draws, calibration_draws):
+def mle_bootstrap_from_draws(target_draws, calibration_draws, initial_fit=None):
     """Attempt all paired draws; use all successes if the minimum is met."""
     if (np.shape(target_draws) != (BOOTSTRAP_DRAWS, K)
             or np.shape(calibration_draws) != (BOOTSTRAP_DRAWS, K, K)):
@@ -667,7 +781,7 @@ def mle_bootstrap_from_draws(target_draws, calibration_draws):
     first_error = None
     for index, (target, calibration) in enumerate(zip(target_draws, calibration_draws)):
         try:
-            point, _ = mle_estimate(target, calibration)
+            point, _ = mle_estimate(target, calibration, initial_fit=initial_fit)
             if np.shape(point) != (K,):
                 raise ValueError("Bootstrap MLE must return a K-vector.")
             # Validate without changing the estimator's returned coordinates.
@@ -696,13 +810,14 @@ def estimate_mle(target, calibration, target_draws, calibration_draws,
                  *, bootstrap_error=None):
     """Keep the original point estimate if a bootstrap fit fails."""
     try:
-        point, _ = mle_estimate(target, calibration)
+        point, matrix = mle_estimate(target, calibration)
     except Exception as exc:
         return unavailable_result(f"Point MLE: {type(exc).__name__}: {exc}")
     if bootstrap_error is not None:
         return unavailable_result(bootstrap_error, estimate=point)
     try:
-        low, high = mle_bootstrap_from_draws(target_draws, calibration_draws)
+        low, high = mle_bootstrap_from_draws(
+            target_draws, calibration_draws, initial_fit=(point, matrix))
     except Exception as exc:
         return unavailable_result(f"{type(exc).__name__}: {exc}", estimate=point)
     return numerical_result(point, low, high)
@@ -771,17 +886,16 @@ def ccc_bootstrap_result(target, calibration, target_draws, calibration_draws,
 
 
 def numerical_result(estimate, ci_low, ci_high, failure_reason: Union[str, np.ndarray] = ""):
-    """Require finite ordered bounds in [0,1]; failed intervals are stored as NA.
+    """Require finite ordered bounds; retain endpoints outside [0,1].
 
-    Point estimates are retained separately, including unprojected raw PPI.
+    Point estimates are retained separately from interval availability.
     """
     estimate, low, high = (np.array(values, dtype=float, copy=True) for values in
                            (estimate, ci_low, ci_high))
     if any(values.shape != (K,) for values in (estimate, low, high)):
         raise ValueError("Method results must contain K components.")
     reasons = np.broadcast_to(np.asarray(failure_reason, dtype=object), (K,)).copy()
-    available = (np.isfinite(low) & np.isfinite(high) & (low <= high)
-                 & (low >= 0.0) & (high <= 1.0))
+    available = np.isfinite(low) & np.isfinite(high) & (low <= high)
     for i in range(K):
         if np.isfinite(estimate[i]) and available[i]:
             reasons[i] = ""
@@ -793,8 +907,6 @@ def numerical_result(estimate, ci_low, ci_high, failure_reason: Union[str, np.nd
                 problems.append("nonfinite interval endpoint")
             elif low[i] > high[i]:
                 problems.append("interval endpoints out of order")
-            elif low[i] < 0.0 or high[i] > 1.0:
-                problems.append("interval outside [0,1]")
             reasons[i] = "; ".join(problems)
     low[~available] = np.nan
     high[~available] = np.nan
@@ -817,7 +929,10 @@ def method_result(function, *args):
 
 
 def ppi_estimate(target, calibration):
-    """Raw, unprojected PPI estimate and plug-in covariance."""
+    """Raw residual estimate and its unprojected plug-in covariance.
+
+    The benchmark point estimate is projected separately by ppi_result.
+    """
     target = np.asarray(target, dtype=float)
     calibration = np.asarray(calibration, dtype=float)
     n_target = target.sum()
@@ -843,8 +958,46 @@ def ppi_estimate(target, calibration):
     )
 
 
+def project_to_simplex(vector):
+    """Euclidean simplex projection along the last axis, also for bootstrap batches."""
+    vector = np.asarray(vector, dtype=float)
+    if vector.ndim < 1 or not vector.shape[-1] or not np.isfinite(vector).all():
+        raise ValueError("Simplex projection requires finite nonempty vectors.")
+    ordered = np.sort(vector, axis=-1)[..., ::-1]
+    excess = np.cumsum(ordered, axis=-1) - 1.0
+    ranks = np.arange(1, vector.shape[-1] + 1)
+    active = (ordered - excess / ranks > 0).sum(axis=-1)
+    threshold = np.take_along_axis(excess, (active - 1)[..., None], axis=-1) / active[..., None]
+    projected = np.maximum(vector - threshold, 0.0)
+    return projected / projected.sum(axis=-1, keepdims=True)
+
+
+def ppi_result(target, calibration, target_draws, calibration_draws, *, bootstrap_error=None):
+    """Projected original PPI point and percentiles of projected bootstrap fits."""
+    raw, _ = ppi_estimate(target, calibration)
+    point = project_to_simplex(raw)
+    if bootstrap_error is not None:
+        return unavailable_result(bootstrap_error, estimate=point)
+    try:
+        if (np.shape(target_draws) != (BOOTSTRAP_DRAWS, K)
+                or np.shape(calibration_draws) != (BOOTSTRAP_DRAWS, K, K)):
+            raise ValueError(f"PPI requires all {BOOTSTRAP_DRAWS} paired draws.")
+        n_target, m_calibration = np.sum(target), np.sum(calibration)
+        raw_draws = (target_draws / n_target
+                     + calibration_draws.sum(axis=2) / m_calibration
+                     - calibration_draws.sum(axis=1) / m_calibration)
+        finite = np.isfinite(raw_draws).all(axis=1)
+        if finite.sum() < BOOTSTRAP_MIN_USABLE:
+            raise RuntimeError("PPI bootstrap has insufficient finite fits.")
+        draws = project_to_simplex(raw_draws[finite])
+        low, high = np.quantile(draws, INTERVAL_PROBS, axis=0)
+    except Exception as exc:
+        return unavailable_result(f"{type(exc).__name__}: {exc}", estimate=point)
+    return numerical_result(point, low, high)
+
+
 def wald_result(estimate_result):
-    """Compute raw PPI Wald bounds; out-of-domain intervals are marked unavailable."""
+    """Compute raw-centered Wald bounds without truncation or domain rejection."""
     estimate, covariance = estimate_result
     variance = np.diag(covariance)
     if np.any(variance < -1e-12):
@@ -939,7 +1092,8 @@ def estimate_nonstan_methods(target, calibration, bootstrap_rng, component_rng):
         "Shrinkage-CCC": shrinkage_ccc_result,
         "BMP": method_result(component_result),
         "MLE": mle_result,
-        "PPI": method_result(lambda: wald_result(ppi_estimate(target, calibration))),
+        "PPI": ppi_result(target, calibration, target_bootstrap, calibration_bootstrap,
+                          **bootstrap_options),
         "Labels": method_result(count_result, label_counts, m_calibration),
     }
 

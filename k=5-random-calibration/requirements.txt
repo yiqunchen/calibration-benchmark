@@ -1,0 +1,8 @@
+numpy>=1.26,<3
+pandas>=2.2,<3
+scipy>=1.10,<2
+matplotlib>=3.10,<4
+Pillow>=9.1
+cmdstanpy>=1.2.5,<2
+arviz>=0.18
+xarray>=2023.1

@@ -1,0 +1,114 @@
+{
+  "description": "Exact replication-level class outputs used in the current paper; lossless gzip, one copy per scenario.",
+  "datasets": 50000,
+  "method_replications": 450000,
+  "class_rows": 2250000,
+  "methods": [
+    "CC",
+    "Labels",
+    "PPI",
+    "CCC",
+    "Shrinkage-CCC",
+    "MLE",
+    "Bayes",
+    "Shrinkage-Bayes",
+    "BMP"
+  ],
+  "provenance": {
+    "ppi": "Point estimates and percentile intervals use simplex projection; 1500 two-sample bootstrap fits per dataset.",
+    "other_methods": "Saved paper outputs retained, including Bayesian results. They have not been rerun with the latest strengthened label-shift MLE optimizer.",
+    "interpretation": "Current implementation improvements and saved paper outputs are deliberately version-distinguished. Plotting uses saved outputs only."
+  },
+  "files": [
+    {
+      "scenario": "S1",
+      "file": "matched/balanced_good.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 21745573,
+      "compressed_bytes": 5541103,
+      "sha256": "a5de65d3015b1e2ad9749bb4f267744de02f0ef5e8accfb37630bdea44e49aff",
+      "gzip_sha256": "8b971bf6784b6d9ae6d48c47fe982019b78820f77be4f30dbd059122a2e47197"
+    },
+    {
+      "scenario": "S2",
+      "file": "matched/skewed_good.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 21382695,
+      "compressed_bytes": 5838918,
+      "sha256": "b52c0b29e22369253fd8db56b4578ec19972d542e26292d4f0ede9a103048283",
+      "gzip_sha256": "b5b3ccc8666b20749a983428caa7038fa88f8e7660d33c0da866b49384ea5f52"
+    },
+    {
+      "scenario": "S3",
+      "file": "matched/sparse_good.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 21394504,
+      "compressed_bytes": 5633960,
+      "sha256": "47a6cbba1c67baf5b8f7e9ccef637d06fd286d5ac1e0edfaa5f1e8dd603368ee",
+      "gzip_sha256": "25c372053b3c73c0b6d7db4a5fcefe8ec16ef962c438f123375dc1a5ede31f6e"
+    },
+    {
+      "scenario": "S4",
+      "file": "matched/skewed_weak.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 20970506,
+      "compressed_bytes": 5662688,
+      "sha256": "838af59416ef158b94172dc4a21d56f29f2ff7d29caa42334473b423b6887674",
+      "gzip_sha256": "a56697c71437cc18402e7edb8e2910a5bb5d8ac2b62bd4725310bac8382b4b27"
+    },
+    {
+      "scenario": "S5",
+      "file": "matched/sparse_weak.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 20769809,
+      "compressed_bytes": 5414995,
+      "sha256": "82dfcac2f937f1e378aaa1b2ca050b8bd4cb3ce03df21c1cc107498d8d6ece79",
+      "gzip_sha256": "44e1720b97b08c896b5926cb30fa3a60298098e87622702970728692f7cf4c56"
+    },
+    {
+      "scenario": "S6",
+      "file": "matched/skewed_asymmetric.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 22405019,
+      "compressed_bytes": 5725202,
+      "sha256": "89c733883b99ccdaf9bf9a8f0cb69cbca1d284df073b48cbb08f45f929b4083f",
+      "gzip_sha256": "5cdb155c5d193ba8c23b7f759952cf1a55ebcc5f24947fb0e95ac9afdcc4720e"
+    },
+    {
+      "scenario": "S7",
+      "file": "matched/sparse_asymmetric.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 22369913,
+      "compressed_bytes": 5508917,
+      "sha256": "e2f80f84d2a4e9bc891c1007f2d5b314ec725222574e5bfd5c11e037864c5265",
+      "gzip_sha256": "39f695b4426848ed598b256d1c3ac28783f99fbe1d3be29a658b44be21fce23b"
+    },
+    {
+      "scenario": "T1",
+      "file": "label_shift/sparse_and_skewed_good.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 23877753,
+      "compressed_bytes": 5460370,
+      "sha256": "3b4d9af23ab28a0a9664f7e754596a6f9cd089fa9d4247062f150bc012104c38",
+      "gzip_sha256": "0abf87bbf146b0340b6bfb543d19970d070414505ad0d83eb894f62c439f0367"
+    },
+    {
+      "scenario": "T2",
+      "file": "label_shift/sparse_and_skewed_weak.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 22994495,
+      "compressed_bytes": 5328129,
+      "sha256": "dd48cc9c7c72e4864a1533d65fea6861d40b51101fd49ed8a50d158c78b94294",
+      "gzip_sha256": "98abfc43aa80db3e176ff8af81a36cacd970ac3ae650d2fe3673a9aebcdff727"
+    },
+    {
+      "scenario": "T3",
+      "file": "label_shift/sparse_and_skewed_asymmetric.csv.gz",
+      "rows": 225000,
+      "uncompressed_bytes": 24654521,
+      "compressed_bytes": 5473675,
+      "sha256": "458aab9083bfca659ae6ea2b931971b44c7427e501daef346f0e968e103a3d08",
+      "gzip_sha256": "d9d6fee0600023e395aafe6de1681ff88dd6f0b0f973a6ea3afd839c89595c11"
+    }
+  ]
+}

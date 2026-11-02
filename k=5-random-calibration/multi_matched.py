@@ -505,7 +505,10 @@ def method_result(function, *args):
 
 
 def ppi_estimate(target, calibration):
-    """Raw, unprojected PPI estimate and plug-in covariance."""
+    """Raw residual estimate and its unprojected plug-in covariance.
+
+    The benchmark point estimate is projected separately by ppi_result.
+    """
     target = np.asarray(target, dtype=float)
     calibration = np.asarray(calibration, dtype=float)
     n_target = target.sum()
@@ -531,8 +534,46 @@ def ppi_estimate(target, calibration):
     )
 
 
+def project_to_simplex(vector):
+    """Euclidean simplex projection along the last axis, also for bootstrap batches."""
+    vector = np.asarray(vector, dtype=float)
+    if vector.ndim < 1 or not vector.shape[-1] or not np.isfinite(vector).all():
+        raise ValueError("Simplex projection requires finite nonempty vectors.")
+    ordered = np.sort(vector, axis=-1)[..., ::-1]
+    excess = np.cumsum(ordered, axis=-1) - 1.0
+    ranks = np.arange(1, vector.shape[-1] + 1)
+    active = (ordered - excess / ranks > 0).sum(axis=-1)
+    threshold = np.take_along_axis(excess, (active - 1)[..., None], axis=-1) / active[..., None]
+    projected = np.maximum(vector - threshold, 0.0)
+    return projected / projected.sum(axis=-1, keepdims=True)
+
+
+def ppi_result(target, calibration, target_draws, calibration_draws, *, bootstrap_error=None):
+    """Projected original PPI point and percentiles of projected bootstrap fits."""
+    raw, _ = ppi_estimate(target, calibration)
+    point = project_to_simplex(raw)
+    if bootstrap_error is not None:
+        return unavailable_result(bootstrap_error, estimate=point)
+    try:
+        if (np.shape(target_draws) != (BOOTSTRAP_DRAWS, K)
+                or np.shape(calibration_draws) != (BOOTSTRAP_DRAWS, K, K)):
+            raise ValueError(f"PPI requires all {BOOTSTRAP_DRAWS} paired draws.")
+        n_target, m_calibration = np.sum(target), np.sum(calibration)
+        raw_draws = (target_draws / n_target
+                     + calibration_draws.sum(axis=2) / m_calibration
+                     - calibration_draws.sum(axis=1) / m_calibration)
+        finite = np.isfinite(raw_draws).all(axis=1)
+        if finite.sum() < BOOTSTRAP_MIN_USABLE:
+            raise RuntimeError("PPI bootstrap has insufficient finite fits.")
+        draws = project_to_simplex(raw_draws[finite])
+        low, high = np.quantile(draws, INTERVAL_PROBS, axis=0)
+    except Exception as exc:
+        return unavailable_result(f"{type(exc).__name__}: {exc}", estimate=point)
+    return numerical_result(point, low, high)
+
+
 def wald_result(estimate_result):
-    """PPI retains its original untruncated Wald interval rule."""
+    """Raw Wald interval utility; the PPI benchmark uses projected bootstrap fits."""
     estimate, covariance = estimate_result
     variance = np.diag(covariance)
     if np.any(variance < -1e-12):
@@ -627,7 +668,8 @@ def estimate_nonstan_methods(target, calibration, bootstrap_rng, component_rng):
         "Shrinkage-CCC": shrinkage_ccc_result,
         "BMP": method_result(component_result),
         "MLE": mle_result,
-        "PPI": method_result(lambda: wald_result(ppi_estimate(target, calibration))),
+        "PPI": ppi_result(target, calibration, target_bootstrap, calibration_bootstrap,
+                          **bootstrap_options),
         "Labels": method_result(count_result, label_counts, m_calibration),
     }
 

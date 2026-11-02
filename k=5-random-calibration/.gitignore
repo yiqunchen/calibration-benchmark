@@ -1,0 +1,5 @@
+figures/
+derived/
+results/
+__pycache__/
+*.py[cod]
