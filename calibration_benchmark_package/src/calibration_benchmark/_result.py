@@ -38,12 +38,7 @@ class BinaryResult:
 
 @dataclass(frozen=True)
 class MulticlassResult:
-    """Separate vector-valued container for multiclass result
-
-    No multiclass fitting or simulation is implemented currently. 
-    Possible change: This could inherit from BinaryResult.
-    Tuples keep class ordering explicit.
-    """
+    """Vector estimate and classwise marginal intervals in explicit class order."""
 
     estimate: tuple[float, ...]
     ci_lower: tuple[float, ...] | None

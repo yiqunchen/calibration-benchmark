@@ -1,26 +1,34 @@
 # Calibration Benchmark
 
-An installable Python package for binary prevalence estimation with random or stratified calibration sampling. Use one public function, `estimate_prevalence()`, to select a method; the method calculations are done in private helper functions. Version 0.1 is a first implementation for review and testing.
+An installable Python package for binary prevalence estimation with random or stratified calibration sampling, and for K-class prevalence estimation under matched sampling or label shift. Both APIs use `estimate_prevalence()` to select a method. The method calculations are done in private helper functions. Version 0.1 is a first implementation for review and testing.
 
+For binary random calibration, this release assumes independent calibration and target samples from the same population, with a fixed classifier, common class prevalence, common class-conditional error rates, and error-free calibration labels. Calibration has a fixed total size and random class counts. The observed proportions may differ because of sampling variation. Stratified calibration conditions on fixed class counts and shares the classifier error rates with the target.
 
-For random calibration, this release assumes independent calibration and target samples from the same population, with a fixed classifier, common class prevalence, common class-conditional error rates, and error-free calibration labels. Calibration has a fixed total size and random class counts. The observed proportions may differ because of sampling variation. Stratified calibration conditions on fixed class counts and shares the classifier error rates with the target. Classifier training, distribution shift, and multiclass estimation are not implemented.
-
+For K-class data, matched sampling assumes common class prevalence and a common confusion matrix. Under label shift, prevalence may differ between calibration and target populations while the class-conditional prediction probabilities stay the same.
 
 ## Install
 
-Requires Python 3.10 or newer. From the directory containing this folder:
+Requires Python 3.10 or newer. From the repository root, create a virtual environment and install the package.
 
 ```bash
-cd calibration_benchmark_package
 python -m venv .venv
 source .venv/bin/activate             # macOS/Linux
+cd calibration_benchmark_package
 python -m pip install -e ".[dev]"
 ```
 
-In Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1` instead. All commands below run from `calibration_benchmark_package/`, unless stated otherwise. The folder name does not change the Python import name, `calibration_benchmark`, or the distribution name, `calibration-benchmark`.
+In Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1` instead. All commands below run from `calibration_benchmark_package/`, unless stated otherwise. The Python import name is `calibration_benchmark` and the distribution name is `calibration-benchmark`.
 
-For use without development tools: `python -m pip install .`.
-For plots add `[plot]`; for JupyterLab add `[notebook]`. The default Gibbs (random) and CIMH (stratified) Bayesian backends use NumPy/SciPy without a compiler. The optional `[stan]` extra enables the random-calibration Stan backend; CmdStan must be installed separately.
+For use without development tools, run `python -m pip install .`. For plots add `[plot]`, or for JupyterLab add `[notebook]`.
+
+Bayesian fits use Stan by default for binary random calibration and for both K-class population settings. The package includes CmdStanPy. To install the CmdStan version used in validation, use a working C++ toolchain and run the following commands.
+
+```bash
+python -m cmdstanpy.install_cmdstan --version 2.35.0
+python -c "import cmdstanpy; print(cmdstanpy.cmdstan_path())"
+```
+
+If CmdStan is already installed, you can point `CMDSTAN` to its installation directory.
 
 ## Estimate from counts
 
@@ -37,7 +45,7 @@ print(result.ci_lower, result.ci_upper)
 print(result.status, result.diagnostics)
 ```
 
-Every method returns a `BinaryResult`: a scalar estimate for class 1, interval endpoints, estimand, method, source label, confidence level, settings, status, and diagnostics. `result.to_dict()` returns an independent record. `interval=None` suppresses interval output. Failed scientific you calculations return explicit statuses and NaNs; malformed input raises an exception. A flagged Bayesian result retains its estimates for inspection.
+Every binary method returns a `BinaryResult` with a scalar estimate for class 1, interval endpoints, estimand, method, source label, confidence level, settings, status, and diagnostics. `result.to_dict()` returns an independent record. `interval=None` suppresses interval output. Failed calculations return explicit statuses and NaNs. Malformed input raises an exception. A flagged binary Bayesian result retains its estimates for inspection.
 
 | `method` | Point estimate | Default interval |
 |---|---|---|
@@ -46,13 +54,13 @@ Every method returns a `BinaryResult`: a scalar estimate for class 1, interval e
 | `constrained_bootstrap` (default) | Correction projected onto [0, 1] | Design-specific percentile bootstrap |
 | `shrinkage_bootstrap` | Projected correction using pseudocount rows | Design-specific percentile bootstrap |
 | `moment_propagation` | Mean of projected independent component draws | Component equal-tail interval |
-| `bayes_weak` | Matched-likelihood posterior mean | Equal-tail credible interval |
+| `bayes_weak` | Posterior mean under the selected calibration design | Equal-tail credible interval |
 | `bayes_shrinkage` | Posterior mean with confusion-matrix shrinkage | Equal-tail credible interval |
 | `mle` | Matched-prevalence maximum likelihood | Untruncated Wald |
 | `ppi` | Raw prediction-powered estimate | Untruncated Wald |
 | `labels` | Calibration true-class-1 fraction | Clopper–Pearson |
 
-`labels` is the complete-case baseline `(FN + TP) / m`, where `m` is the total calibration size: it uses only calibration true labels, ignoring predictions. The methods `mle`, `ppi`, and `labels` require random calibration; they are rejected for stratified samples. All methods except `classify_count` target true prevalence pi. `classify_count` targets the classifier's predicted-positive fraction, which can differ from true prevalence.
+`labels` is the complete-case baseline `(FN + TP) / m`, where `m` is the total calibration size. It uses only calibration true labels. The binary methods `mle`, `ppi`, and `labels` require random calibration. All binary methods except `classify_count` target true prevalence pi. `classify_count` targets the classifier's predicted-positive fraction, which can differ from true prevalence.
 
 ```python
 bootstrap = estimate_prevalence([700, 300], [[360, 50], [25, 65]],
@@ -61,9 +69,30 @@ bayes = estimate_prevalence([700, 300], [[360, 50], [25, 65]], method="bayes_wea
                  iterations=4000, burn_in=1000, chains=4, rng=2026)
 ```
 
-`iterations` includes burn-in. Random calibration defaults to four Gibbs chains with 3,000 retained draws each. Stratified calibration defaults to a one-chain CIMH sampler. Passing a different method never changes a previously generated dataset. Integer seeds make calls repeatable within a fixed software environment.
+`iterations` includes burn-in. Binary random calibration defaults to four Stan chains with 3,000 retained draws each. Stratified calibration defaults to a one-chain CIMH sampler. Integer seeds make calls repeatable within a fixed software environment.
 
-## Stratified calibration and optional Stan backend
+For binary percentile bootstrap intervals, at least 80% of the requested draws must be usable (1,200 of 1,500 by default). Below that threshold, the result retains the point estimate, returns NaN bounds, and reports `bootstrap_incomplete`. To reproduce the original rules, use `bootstrap_invalid="fail"` to require every draw or `"omit"` to use any finite draws. [Binary methods](docs/methods.md) · [Coverage study](docs/validation.md#binary-bootstrap-interval-coverage)
+
+### K-class counts
+
+Keep the same class order in the target vector and along both axes of the calibration table. As in the binary example, rows are true classes and columns are predicted classes.
+
+```python
+from calibration_benchmark.multiclass import estimate_prevalence as estimate_multiclass
+
+fit = estimate_multiclass(
+    target_counts=[49, 33, 18],
+    calibration_counts=[[32, 3, 1], [4, 19, 2], [2, 2, 11]],
+    population="matched", method="mle", rng=2026,
+)
+for label, estimate, low, high in zip(fit.classes, fit.estimate, fit.ci_lower, fit.ci_upper):
+    print(label, estimate, low, high)
+print(fit.status)
+```
+
+A `MulticlassResult` holds one estimate and one marginal interval per class. Use `population="label_shift"` when class prevalence can differ between calibration and target. The default protocol applies the K=20 study rules at exactly 20 classes and the K=5 paper rules elsewhere. The guide lists all nine methods and explains the protocol differences. [K-class methods](docs/multiclass.md)
+
+## Stratified calibration and Stan backend
 
 ```python
 stratified = estimate_prevalence(
@@ -72,16 +101,16 @@ stratified = estimate_prevalence(
 )
 # Each calibration row total is fixed during stratified resampling.
 
-# Optional: requires pip install '.[stan]' and a configured CmdStan installation.
+# To retain the Stan chain files for a binary random-calibration fit:
 # stan = estimate_prevalence(
 #     [700, 300], [[360, 50], [25, 65]], method="bayes_weak",
 #     bayes_backend="stan", stan_directory="output/stan", rng=2026,
 # )
 ```
 
-The default `bayes_backend="auto"` selects the likelihood-appropriate backend: Gibbs for random calibration and CIMH for stratified calibration. Stan is available only for random calibration and writes compilation/sampling files in the explicitly requested directory. Its tests exercise backend validation, model construction, and result handling with a simulated backend; a real CmdStan compilation and sampling run remains a separate optional check.
+For binary fits, the default `bayes_backend="auto"` selects Stan for random calibration and CIMH for stratified calibration. Use `bayes_backend="gibbs"` to select the Gibbs sampler for random calibration. By default, Stan caches the compiled model and uses temporary files for sampling. Pass `stan_directory` to keep the chain CSVs.
 
-Inspect `status` and `diagnostics` when using Bayesian results.
+Inspect `status` and `diagnostics` when using Bayesian results. For K-class Stan fits, each prevalence component must pass the R-hat and bulk effective sample size checks for the fit to report estimates and intervals. [Stan validation](docs/validation.md)
 
 ## Simulate, evaluate, and plot
 
@@ -100,33 +129,47 @@ summary = summarize_performance(study.replicates)
 fig = plot_coverage_width(summary)
 ```
 
-The simulation functions generate random-calibration data only. Stratified estimation accepts supplied fixed-quota counts, as above. 
+The binary simulation above generates random-calibration data. Stratified estimation accepts supplied fixed-quota counts.
 
-Twenty replicates and 200 bootstrap draws is to illustrate the API. The summaries report numeric availability, diagnostic flags, and both conditional and unconditional coverage. They evaluate each result against its declared estimand. Plot helpers return Matplotlib figures; save them explicitly with `fig.savefig(...)`. `save_benchmark()` exports new benchmark results and metadata.
+Twenty replicates and 200 bootstrap draws illustrate the API. The summaries report numeric availability, diagnostic flags, and both conditional and unconditional coverage. They evaluate each result against its declared estimand. Plot helpers return Matplotlib figures. Save them explicitly with `fig.savefig(...)`. `save_benchmark()` exports new benchmark results and metadata.
 
-The [walkthrough notebook](examples/binary_usage.ipynb) covers estimation, diagnostics, simulation, evaluation, plots, export, and stratified counts.
+The binary walkthrough covers estimation, diagnostics, simulation, evaluation, plots, export, and stratified counts. The original CI example compares bootstrap and asymptotic intervals. [Binary walkthrough](examples/binary_usage.ipynb) · [Bootstrap versus asymptotic CI example](examples/bootstrap_vs_asymptotic.ipynb)
 
+To reproduce an archived result, use `calibration_benchmark.reproduction` to verify files, execute the source notebook, and compare tables by row key. The binary walkthrough uses the full research checkout. The CI walkthrough uses the bundled reference files. [Reproduce the binary example](examples/reproduce_binary.ipynb) · [Reproduce the CI example](examples/reproduce_bootstrap_ci.ipynb) · [Reproduction guide](docs/reproduction.md)
 
 ## Layout
 
 ```text
 src/calibration_benchmark/
-    __init__.py       public estimate_prevalence(), result classes, version
-    binary.py         single dispatcher, private method calculations
-    _bayes.py         matched-likelihood Gibbs sampler and diagnostics
-    _stan.py          optional original matched-likelihood Stan backend
-    _cimh.py          stratified Bayesian sampler and diagnostics
-    _historical_binary.py  planned: private stratified calculations and CIMH
-    historical.py     planned: original notebook runners and summaries
-    reproduction.py   planned: archive verification, numeric replay, figure export
-    _result.py        BinaryResult, separate MulticlassResult, BenchmarkResult
-    _utils.py         shared validation and numeric helpers
-    simulation.py    random sampling, benchmark runner, explicit exports
-    evaluation.py    performance and paired comparisons
-    plotting.py      figure-returning helpers
-    multiclass.py    planned: reserved extension point; no estimators yet
-examples/binary_usage.ipynb
+    __init__.py               public binary estimate_prevalence(), result classes, version
+    binary.py                 binary dispatcher and private method calculations
+    _bayes.py                 matched-likelihood Gibbs sampler and diagnostics
+    _stan.py                  binary random-calibration Stan backend and diagnostics
+    _cimh.py                  stratified Bayesian sampler and diagnostics
+    _historical_binary.py     historical stratified calculations
+    historical.py             original binary notebook runners and summaries
+    multiclass.py             K-class estimate_prevalence() for matched and label-shift fits
+    _multiclass_numerics.py   K-class corrections, likelihood and interval calculations
+    _multiclass_shift.py      label-shift likelihood fitting and constrained optimization
+    _multiclass_stan.py       K-class Stan models and diagnostics
+    _result.py                BinaryResult, MulticlassResult, BenchmarkResult
+    _utils.py                 shared validation and numeric helpers
+    simulation.py             binary random sampling, benchmark runner and exports
+    evaluation.py             binary performance and paired comparisons
+    plotting.py               figure-returning helpers
+    _repository_plots.py      figures from the original binary studies
+    reproduction.py           file checks, notebook execution and table comparisons
+examples/
+    binary_usage.ipynb
+    bootstrap_vs_asymptotic.ipynb
+    bootstrap_vs_asymptotic/reference/
+    reproduce_binary.ipynb
+    reproduce_bootstrap_ci.ipynb
+docs/                         methods, reproduction and validation guides
 tests/
+ci/package.yml                package test and build workflow
+requirements-reproduction.txt pinned dependencies for archived runs
+MANIFEST.in
 pyproject.toml
 README.md
 ```

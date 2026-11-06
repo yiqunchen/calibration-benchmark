@@ -1,0 +1,56 @@
+{
+  "status": "verified",
+  "scope": "binary repository studies: random and archived stratified",
+  "checks": {
+    "manifest_files_verified": 49,
+    "random_count_datasets_replayed": 32000,
+    "posterior_summaries": {
+      "fits": 64,
+      "max_absolute_difference": 0.0
+    },
+    "random_summary": {
+      "rows": 144,
+      "max_absolute_difference": 0.0
+    },
+    "paired_mse_comparisons": {
+      "rows": 112,
+      "max_absolute_difference": 1.8973538018496328e-19
+    },
+    "clipping_check": {
+      "rows": 32,
+      "max_absolute_difference": 0.0
+    },
+    "diagnostic_summary": {
+      "rows": 8,
+      "max_absolute_difference": 0.0
+    },
+    "e3_differences": {
+      "rows": 36,
+      "max_absolute_difference": 0.0
+    },
+    "shrinkage_deltas": {
+      "rows": 216,
+      "max_absolute_difference": 9.974659986866641e-17
+    },
+    "representative_pairs": {
+      "rows": 96,
+      "max_absolute_difference": 9.59999944122325e-11
+    },
+    "non_bayesian_fit_replay": {
+      "rows": 448000,
+      "max_absolute_difference": 4.884981308350689e-14
+    }
+  },
+  "figure_count": 17,
+  "historical_e0_evaluation": "against true prevalence, preserving original report; main API uses its declared q estimand",
+  "historical_plot_precision": "saved CSV precision; four representative generators were absent and layouts reconstructed",
+  "fitting": "all non-Bayesian fits replayed",
+  "bayesian_validation": "retained chain summaries checked, not a new full Stan sampling run",
+  "software": {
+    "python": "3.11.4",
+    "numpy": "1.26.4",
+    "scipy": "1.17.1",
+    "pandas": "3.0.6",
+    "matplotlib": "3.11.2"
+  }
+}

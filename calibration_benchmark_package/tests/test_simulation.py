@@ -76,6 +76,15 @@ def test_generator_rejects_invalid_values(name, value):
         simulate_binary(**arguments)
 
 
+@pytest.mark.parametrize("policy", ["auto", "omit", "fail"])
+def test_benchmark_records_resolved_bootstrap_policy(policy):
+    options = {"constrained_bootstrap": {"n_bootstrap": 20, "bootstrap_invalid": policy}}
+    result = study(methods=["constrained_bootstrap"], method_options=options)
+    expected = "min_80pct" if policy == "auto" else policy
+    assert result.config["method_options"]["constrained_bootstrap"]["bootstrap_invalid"] == expected
+    assert options["constrained_bootstrap"]["bootstrap_invalid"] == policy
+
+
 def test_benchmark_schema_and_direct_fit_replay():
     result = study()
     assert isinstance(result, BenchmarkResult)
@@ -146,7 +155,7 @@ def test_recorded_failures_are_retained():
 def test_nested_sampler_diagnostics_are_retained_and_exposed_for_summary():
     result = study(
         methods=["bayes_weak"], n_reps=1,
-        method_options={"bayes_weak": {"iterations": 100, "burn_in": 50, "chains": 2}},
+        method_options={"bayes_weak": {"iterations": 100, "burn_in": 50, "chains": 2, "bayes_backend": "gibbs"}},
     )
     row = result.diagnostics.iloc[0]
     parameters = json.loads(row.parameters)
@@ -261,7 +270,8 @@ def test_export_validation_and_serialization_failure_are_safe(tmp_path):
     assert not (tmp_path / "new").exists()
 
 
-def test_optional_stan_benchmark_records_replayable_uint32_seeds(monkeypatch, tmp_path):
+@pytest.mark.parametrize("backend", [{}, {"bayes_backend": "auto"}, {"bayes_backend": "stan"}])
+def test_stan_benchmark_records_replayable_uint32_seeds(monkeypatch, tmp_path, backend):
     """The runner's normal 64-bit seeds must fit the optional Stan interface."""
     from calibration_benchmark import _stan
     from calibration_benchmark.simulation import _seed_for
@@ -277,7 +287,7 @@ def test_optional_stan_benchmark_records_replayable_uint32_seeds(monkeypatch, tm
     spec = {"pi": .2, "f": .1, "t": .8}
     result = run_binary_benchmark(
         {"test": spec}, 50, 30, methods=["bayes_weak"], n_reps=2, seed=7,
-        method_options={"bayes_weak": {"bayes_backend": "stan", "stan_directory": tmp_path}},
+        method_options={"bayes_weak": {**backend, "stan_directory": tmp_path}},
     )
     expected = [(_seed_for(7, "test", spec, 50, 30, rep, "bayes_weak") % 2**32) or 1
                 for rep in range(2)]

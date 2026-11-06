@@ -1,0 +1,9 @@
+include README.md pyproject.toml requirements-reproduction.txt
+recursive-include docs *.md *.csv *.json
+recursive-include examples *.ipynb *.csv *.png manifest.json
+include ci/package.yml
+recursive-include tests *.py multiclass_reference.json
+recursive-include src *.py py.typed
+global-exclude __pycache__ *.py[cod] .DS_Store
+prune examples/.ipynb_checkpoints
+prune output

@@ -47,6 +47,18 @@ def test_metrics_match_hand_calculation_and_keep_flagged_fits():
     assert summary.mean_width == pytest.approx(np.mean([.3, .3, 1.3]))
 
 
+def test_partial_bootstrap_interval_contributes_to_coverage_and_is_counted_separately():
+    frame = records().iloc[:2].assign(status=["bootstrap_partial", "bootstrap_incomplete"],
+                                      ci_lower=[0., np.nan], ci_upper=[.3, np.nan])
+    summary = summarize_performance(frame).iloc[0]
+    assert summary.n_bootstrap_partial == 1
+    assert summary.n_interval == 1
+    assert summary.coverage_conditional == 1.
+    assert summary.coverage_unconditional == .5
+    assert summary.status_failure_rate == .5
+    assert summary.flag_rate == 0.
+
+
 def test_predicted_prevalence_uses_q_and_custom_groups_never_mix_estimands():
     frame = records().iloc[:1].copy()
     frame["estimate"] = .4

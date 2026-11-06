@@ -1,0 +1,201 @@
+{
+  "purpose": "Separate refactor correctness from historical NumPy random-generator reproducibility.",
+  "recorded_numpy_version": "1.26.4",
+  "conclusion": "The same source bootstrap calculation changes some Monte Carlo interval endpoints under NumPy 2.4.6. Use the recorded NumPy 1.26.4 environment for exact saved-fit replay; point estimates and statistical formulas are unchanged.",
+  "runtime_checks": {
+    "2.4.6": {
+      "numpy": "2.4.6",
+      "datasets": 20,
+      "non_bayesian_class_rows": 280,
+      "comparison_atol": 2e-12,
+      "comparison_rtol": 0,
+      "metrics": {
+        "estimate": {
+          "mismatched_rows": 0,
+          "max_absolute_difference": 1.7763568394002505e-15,
+          "mismatches": []
+        },
+        "ci_low": {
+          "mismatched_rows": 8,
+          "max_absolute_difference": 0.001980474015821132,
+          "mismatches": [
+            {
+              "sample_id": "R1_N5000_m1000_r0007",
+              "method": "E1",
+              "class_label": 0,
+              "ci_low_actual": 0.46538094831134,
+              "ci_low_saved": 0.4634004742955189
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0007",
+              "method": "E1",
+              "class_label": 1,
+              "ci_low_actual": 0.4625373481742811,
+              "ci_low_saved": 0.46086267985956963
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0007",
+              "method": "E2",
+              "class_label": 0,
+              "ci_low_actual": 0.4665967322592822,
+              "ci_low_saved": 0.4649556347734254
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0007",
+              "method": "E2",
+              "class_label": 1,
+              "ci_low_actual": 0.46376129647759895,
+              "ci_low_saved": 0.4619045107328933
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0008",
+              "method": "E1",
+              "class_label": 0,
+              "ci_low_actual": 0.4531105079977419,
+              "ci_low_saved": 0.45324357877153226
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0008",
+              "method": "E1",
+              "class_label": 1,
+              "ci_low_actual": 0.4667949945866127,
+              "ci_low_saved": 0.4666334085466567
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0008",
+              "method": "E2",
+              "class_label": 0,
+              "ci_low_actual": 0.4546738459429698,
+              "ci_low_saved": 0.4547173342828337
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0008",
+              "method": "E2",
+              "class_label": 1,
+              "ci_low_actual": 0.4683704318914196,
+              "ci_low_saved": 0.4683345957848175
+            }
+          ]
+        },
+        "ci_high": {
+          "mismatched_rows": 8,
+          "max_absolute_difference": 0.001980474015821132,
+          "mismatches": [
+            {
+              "sample_id": "R1_N5000_m1000_r0007",
+              "method": "E1",
+              "class_label": 0,
+              "ci_high_actual": 0.5374626518257188,
+              "ci_high_saved": 0.5391373201404303
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0007",
+              "method": "E1",
+              "class_label": 1,
+              "ci_high_actual": 0.53461905168866,
+              "ci_high_saved": 0.5365995257044811
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0007",
+              "method": "E2",
+              "class_label": 0,
+              "ci_high_actual": 0.536238703522401,
+              "ci_high_saved": 0.5380954892671067
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0007",
+              "method": "E2",
+              "class_label": 1,
+              "ci_high_actual": 0.5334032677407178,
+              "ci_high_saved": 0.5350443652265745
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0008",
+              "method": "E1",
+              "class_label": 0,
+              "ci_high_actual": 0.5332050054133872,
+              "ci_high_saved": 0.5333665914533433
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0008",
+              "method": "E1",
+              "class_label": 1,
+              "ci_high_actual": 0.5468894920022581,
+              "ci_high_saved": 0.5467564212284678
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0008",
+              "method": "E2",
+              "class_label": 0,
+              "ci_high_actual": 0.5316295681085804,
+              "ci_high_saved": 0.5316654042151825
+            },
+            {
+              "sample_id": "R1_N5000_m1000_r0008",
+              "method": "E2",
+              "class_label": 1,
+              "ci_high_actual": 0.5453261540570302,
+              "ci_high_saved": 0.5452826657171663
+            }
+          ]
+        }
+      },
+      "bootstrap_draw_checksums": {
+        "sample_id": "R1_N5000_m1000_r0007",
+        "encoding": "C-order little-endian int64 raw array bytes",
+        "target_sha256": "4d57fc5a984436ff350e2165d3f412555083582fa44d6a444a9152b0d1f28045",
+        "calibration_sha256": "6fb32cf385e7720d3457a7e90ac4df62c7f62cede963b43065df99a2fdbf9465"
+      },
+      "unmodified_source_comparison": {
+        "sample_id": "R1_N5000_m1000_r0007",
+        "methods": [
+          "E0",
+          "E1",
+          "E2",
+          "E3"
+        ],
+        "max_absolute_difference": 7.771561172376096e-16
+      }
+    },
+    "1.26.4": {
+      "numpy": "1.26.4",
+      "datasets": 20,
+      "non_bayesian_class_rows": 280,
+      "comparison_atol": 2e-12,
+      "comparison_rtol": 0,
+      "metrics": {
+        "estimate": {
+          "mismatched_rows": 0,
+          "max_absolute_difference": 1.7763568394002505e-15,
+          "mismatches": []
+        },
+        "ci_low": {
+          "mismatched_rows": 0,
+          "max_absolute_difference": 2.8754776337791554e-14,
+          "mismatches": []
+        },
+        "ci_high": {
+          "mismatched_rows": 0,
+          "max_absolute_difference": 2.9531932455029164e-14,
+          "mismatches": []
+        }
+      },
+      "bootstrap_draw_checksums": {
+        "sample_id": "R1_N5000_m1000_r0007",
+        "encoding": "C-order little-endian int64 raw array bytes",
+        "target_sha256": "4d57fc5a984436ff350e2165d3f412555083582fa44d6a444a9152b0d1f28045",
+        "calibration_sha256": "bae3485d1fb99c88c01e9a415c19d0fdbb718d954e0f3629cea8e0e8c1895a32"
+      },
+      "unmodified_source_comparison": {
+        "sample_id": "R1_N5000_m1000_r0007",
+        "methods": [
+          "E0",
+          "E1",
+          "E2",
+          "E3"
+        ],
+        "max_absolute_difference": 7.771561172376096e-16
+      }
+    }
+  }
+}

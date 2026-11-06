@@ -1,6 +1,5 @@
 """Public contracts, posterior dispatch, and side-effect-free package imports."""
 from dataclasses import FrozenInstanceError
-import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -11,14 +10,6 @@ import pytest
 
 from calibration_benchmark import BinaryResult, MulticlassResult, estimate_prevalence
 from calibration_benchmark._utils import _counts, _positive_int
-
-
-@pytest.mark.parametrize("module", [
-    "historical", "reproduction", "_historical_binary", "_repository_numerics", "_repository_plots",
-])
-def test_standalone_package_excludes_archive_reproduction_modules(module):
-    # The review package must stay usable without the original research tree.
-    assert importlib.util.find_spec(f"calibration_benchmark.{module}") is None
 
 
 def test_result_copy_and_frozen_fields():
@@ -39,14 +30,13 @@ def multiclass_record(**changes):
     return MulticlassResult(**fields)
 
 
-def test_multiclass_is_separate_container_only():
+def test_multiclass_has_separate_entry_point_and_result():
     from calibration_benchmark import multiclass
 
     result = multiclass_record(ci_lower=(.1, .2, .4), ci_upper=(.3, .4, .6))
     assert not isinstance(result, BinaryResult)
     assert result.to_dict()["estimate"] == (.2, .3, .5)
-    assert multiclass.__all__ == []
-    assert not hasattr(multiclass, "estimate_prevalence")
+    assert multiclass.estimate_prevalence is not estimate_prevalence
 
 
 @pytest.mark.parametrize("changes", [
@@ -79,7 +69,7 @@ print(json.dumps(calibration_benchmark.__all__))
 @pytest.mark.parametrize("method", ["bayes_weak", "bayes_shrinkage"])
 def test_public_bayes_dispatch_small_data_exact_mean(method):
     result = estimate_prevalence([7, 3], [[8, 2], [1, 4]], method=method,
-                      iterations=4000, burn_in=1000, chains=4, rng=612)
+                      bayes_backend="gibbs", iterations=4000, burn_in=1000, chains=4, rng=612)
     expected = .3341675200134809 if method == "bayes_weak" else .3240870850821976
     assert result.estimate == pytest.approx(expected, abs=.006)
     assert 0 < result.ci_lower < result.estimate < result.ci_upper < 1
@@ -92,7 +82,7 @@ def test_public_bayes_dispatch_small_data_exact_mean(method):
 
 def test_short_public_bayes_flags_diagnostics_and_can_disable_bounds():
     result = estimate_prevalence([7, 3], [[8, 2], [1, 4]], method="bayes_weak",
-                      iterations=8, burn_in=4, chains=2, interval=None, rng=5)
+                      bayes_backend="gibbs", iterations=8, burn_in=4, chains=2, interval=None, rng=5)
     assert result.ci_lower is result.ci_upper is None
     assert result.status == "sampler_diagnostic_flag"
     assert result.diagnostics["diagnostic_status"] == "unavailable"

@@ -10,7 +10,30 @@ import pandas as pd
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
-__all__ = ["plot_metric", "plot_coverage_width"]
+__all__ = ["plot_metric", "plot_coverage_width", "render_repository_figures"]
+
+
+def render_repository_figures(tables: dict[str, pd.DataFrame]) -> dict[str, "Figure"]:
+    """Create the repository's binary figures from archived or recomputed tables.
+
+    Return a dictionary mapping relative PNG filenames to Matplotlib figures;
+    nothing is displayed or written. Save figures in any supported format and
+    close them when finished. This function preserves global plotting settings.
+
+    ``tables`` accepts any subset of these keys and their original CSV schemas:
+    ``e3_summary`` (E3 bootstrap/asymptotic cell summary),
+    ``representative_metrics`` (four representative conditions, E0--E7),
+    ``representative_pairs`` (right-minus-left method comparisons),
+    ``shrinkage_cells`` (E4/E7 cell metrics at lambda 5, 20, and 50),
+    ``shrinkage_deltas`` (cell differences against lambda 20), and
+    ``random_summary`` (random-calibration method metrics by scenario/condition).
+    All six tables produce seventeen figures. Unknown table names, duplicate
+    coordinates, and missing required cells raise errors instead of silently
+    aggregating or dropping study settings.
+    """
+    from ._repository_plots import _render_repository_figures
+
+    return _render_repository_figures(tables)
 
 
 def _pyplot():

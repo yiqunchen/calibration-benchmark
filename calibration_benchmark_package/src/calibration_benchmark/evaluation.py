@@ -107,7 +107,8 @@ def summarize_performance(
     unavailable intervals as misses and divides by ``n_interval_requested``.
     ``interval_kind='none'`` denotes no requested interval and contributes to
     neither interval denominator. 
-    Every denominator is returned explicitly.
+    A returned bootstrap interval with omitted draws counts as available and
+    contributes to ``n_bootstrap_partial``. Every denominator is returned explicitly.
     MCSEs use sample standard deviations and are NaN below two observations.
     Untruncated finite estimates and intervals remain eligible.
     """
@@ -132,7 +133,8 @@ def summarize_performance(
         rmse = float(np.sqrt(mse))
         coverage = _mean(covered[interval_ok].astype(float))
         flags = group["status"].isin(_FLAG_STATUSES)
-        status_failures = ~group["status"].isin({"ok", *_FLAG_STATUSES})
+        partial = group["status"].eq("bootstrap_partial")
+        status_failures = ~(group["status"].eq("ok") | flags | partial)
         summaries.append({
             **key,
             "n_total": n_total,
@@ -140,6 +142,7 @@ def summarize_performance(
             "n_interval_requested": n_requested,
             "n_interval": n_interval,
             "n_covered": int(covered.sum()),
+            "n_bootstrap_partial": int(partial.sum()),
             "n_flagged": int(flags.sum()),
             "point_failure_rate": 1 - n_point / n_total if n_total else np.nan,
             "interval_failure_rate": 1 - n_interval / n_requested if n_requested else np.nan,

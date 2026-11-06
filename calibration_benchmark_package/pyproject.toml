@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "calibration-benchmark"
 version = "0.1.0"
-description = "Binary prevalence estimation, simulation, evaluation, and plotting"
+description = "Binary and multiclass prevalence estimation and reproducible calibration benchmarks"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.24", "scipy>=1.10", "pandas>=2.0"]
+dependencies = ["numpy>=1.24", "scipy>=1.10", "pandas>=2.0", "cmdstanpy>=1.2.5,<2", "arviz>=0.20,<1", "platformdirs>=3", "filelock>=3"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
@@ -18,8 +18,8 @@ classifiers = [
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
-stan = ["cmdstanpy>=1.2.5,<2", "arviz>=0.20"]
-notebook = ["matplotlib>=3.7", "jupyterlab>=4", "ipykernel>=6"]
+stan = []  # Compatibility with existing installation commands.
+notebook = ["matplotlib>=3.7", "jupyterlab>=4", "ipykernel>=6", "nbformat>=5", "nbclient>=0.10"]
 dev = ["pytest>=8", "pytest-cov>=5", "build>=1", "ruff>=0.9", "matplotlib>=3.7", "nbformat>=5", "nbclient>=0.10", "ipykernel>=6"]
 
 [tool.setuptools]
@@ -33,9 +33,15 @@ namespaces = false
 [tool.setuptools.package-data]
 calibration_benchmark = ["py.typed"]
 
-# Include the standalone walkthrough in both source and wheel distributions.
+# Include the walkthroughs and bundled CI references in both source and wheel distributions.
 [tool.setuptools.data-files]
-"share/calibration-benchmark/examples" = ["examples/binary_usage.ipynb"]
+"share/calibration-benchmark/examples" = ["examples/*.ipynb"]
+"share/calibration-benchmark/examples/bootstrap_vs_asymptotic/reference" = [
+    "examples/bootstrap_vs_asymptotic/reference/*.ipynb",
+    "examples/bootstrap_vs_asymptotic/reference/*.csv",
+    "examples/bootstrap_vs_asymptotic/reference/*.png",
+    "examples/bootstrap_vs_asymptotic/reference/manifest.json",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

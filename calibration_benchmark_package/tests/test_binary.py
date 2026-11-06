@@ -158,14 +158,67 @@ def test_shrinkage_stabilizes_an_absent_true_class():
     assert result.diagnostics["draws_usable"] == 200
 
 
-def test_bootstrap_resamples_calibration_rows_and_does_not_drop_failures():
+def test_too_few_usable_random_bootstrap_rows_withhold_bounds():
     """A rare class disappears frequently under random-pair resampling."""
     result = estimate_prevalence([70, 30], [[39, 10], [0, 1]], n_bootstrap=300, rng=72)
     assert np.isfinite(result.estimate)
     assert result.status == "bootstrap_incomplete"
     assert np.isnan(result.ci_lower) and np.isnan(result.ci_upper)
     assert result.diagnostics["draws_requested"] == 300
-    assert 0 < result.diagnostics["draws_usable"] < 300
+    assert 0 < result.diagnostics["draws_usable"] < result.diagnostics["minimum_usable"] == 240
+
+
+@pytest.mark.parametrize("method", ["constrained_bootstrap", "shrinkage_bootstrap"])
+@pytest.mark.parametrize("attempts,usable,policy,minimum,available", [
+    (5, 4, "min_80pct", 4, True), (5, 3, "min_80pct", 4, False),
+    (6, 4, "min_80pct", 5, False), (6, 5, "min_80pct", 5, True),
+    (5, 4, "fail", 5, False), (5, 1, "omit", 1, True), (5, 0, "omit", 1, False),
+    (5, 5, "min_80pct", 4, True),
+])
+def test_bootstrap_policy_thresholds(monkeypatch, method, attempts, usable, policy,
+                                    minimum, available):
+    # Good resamples classify perfectly. Failed ones always predict negative.
+    predicted = np.arange(attempts)
+    targets = np.column_stack((10 - predicted, predicted))
+    tables = np.tile([[5, 0], [0, 5]], (attempts, 1, 1))
+    tables[usable:, 1] = [5, 0]
+    monkeypatch.setattr("calibration_benchmark.binary._binary_bootstrap_counts",
+                        lambda *args, **kwargs: (targets, tables))
+    fit = estimate_prevalence([6, 4], [[4, 1], [1, 4]], method=method, strength=0.,
+                              bootstrap_invalid=policy, n_bootstrap=attempts, rng=9)
+    assert fit.estimate == pytest.approx(1 / 3)
+    assert fit.diagnostics["draws_usable"] == usable
+    assert fit.diagnostics["minimum_usable"] == minimum
+    assert fit.diagnostics["draws_invalid"] == attempts - usable
+    assert fit.settings["bootstrap_invalid"] == policy
+    if available:
+        _assert_interval(fit, np.quantile(predicted[:usable] / 10, [.025, .975]))
+        assert fit.status == ("ok" if attempts == usable else "bootstrap_partial")
+    else:
+        assert fit.status == "bootstrap_incomplete"
+        assert np.isnan([fit.ci_lower, fit.ci_upper]).all()
+
+
+@pytest.mark.parametrize("design", ["random", "stratified"])
+def test_default_partial_interval_matches_finite_draw_quantiles(design):
+    options = dict(n_bootstrap=200, rng=107, calibration_design=design)
+    counts = ([6, 4], [[5, 5], [3, 7]])
+    fit = estimate_prevalence(*counts, **options)
+    legacy = estimate_prevalence(*counts, **options, bootstrap_invalid="omit")
+    strict = estimate_prevalence(*counts, **options, bootstrap_invalid="fail")
+    assert fit.settings["bootstrap_invalid"] == "min_80pct"
+    assert fit.diagnostics["minimum_usable"] == 160
+    assert fit.status == legacy.status == "bootstrap_partial"
+    assert (fit.ci_lower, fit.ci_upper) == (legacy.ci_lower, legacy.ci_upper)
+    assert fit.estimate == strict.estimate
+    assert strict.status == "bootstrap_incomplete"
+
+
+def test_invalid_bootstrap_policy_and_interval_combination():
+    with pytest.raises(ValueError, match="bootstrap_invalid"):
+        estimate_prevalence(V, C, bootstrap_invalid="unknown")
+    with pytest.raises(ValueError, match="requires a percentile"):
+        estimate_prevalence(V, C, interval="asymptotic", bootstrap_invalid="min_80pct")
 
 
 @pytest.mark.parametrize("target", [[95, 5], [10, 90], [78, 22]])

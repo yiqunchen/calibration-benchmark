@@ -1,0 +1,64 @@
+name: Calibration package
+on:
+  push:
+    paths:
+      - 'calibration_benchmark_package/**'
+      - '.github/workflows/calibration-package.yml'
+  pull_request:
+    paths:
+      - 'calibration_benchmark_package/**'
+      - '.github/workflows/calibration-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: '3.10'}
+          - {os: ubuntu-latest, python: '3.12'}
+          - {os: ubuntu-latest, python: '3.13'}
+          - {os: windows-latest, python: '3.12'}
+    defaults:
+      run:
+        working-directory: calibration_benchmark_package
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m ruff check src tests
+      - name: Install CmdStan for real-sampler checks
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: python -c "from cmdstanpy import install_cmdstan; raise SystemExit(not install_cmdstan(version='2.35.0', cores=2))"
+      - name: Run unit tests
+        if: matrix.os != 'ubuntu-latest' || matrix.python != '3.12'
+        run: python -m pytest
+      - name: Run unit tests with Stan and measure coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: python -m coverage run -m pytest
+      - name: Report whole-package coverage and enforce 90% on estimation
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: |
+          python -m coverage report --fail-under=0
+          python -m coverage report --fail-under=90 --omit='*/historical.py,*/_historical_binary.py,*/plotting.py,*/_repository_plots.py,*/reproduction.py'
+      - name: Reproduce the binary and CI examples in quick mode
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from calibration_benchmark.reproduction import run_notebook
+
+          for name in ("reproduce_binary", "reproduce_bootstrap_ci"):
+              run_notebook(Path("examples") / f"{name}.ipynb", workdir=Path.cwd(),
+                           kernel_name="python3", timeout=300)
+          PY
+      - run: python -m build

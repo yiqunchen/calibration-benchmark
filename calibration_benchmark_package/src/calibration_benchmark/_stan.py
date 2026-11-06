@@ -1,12 +1,13 @@
-"""Optional original CmdStan backend for matched binary random calibration.
+"""Original CmdStan backend for matched binary random calibration.
 
-The model text comes from ``scripts/prevalence_k5_parallel.py``.
+The model text matches the archived ``random_calibration.stan`` in the binary study.
 The data specialize that model to K=2; posterior diagnostics follow
-``binary-random-calibration/binary_core.py::sample_bayes``. Optional dependencies
+``binary-random-calibration/binary_core.py::sample_bayes``. Stan libraries
 are loaded only when this backend is selected. CmdStan must already be installed.
 """
 from __future__ import annotations
 
+from contextlib import ExitStack
 from functools import lru_cache
 import hashlib
 import importlib
@@ -16,6 +17,8 @@ import tempfile
 import time
 
 import numpy as np
+from filelock import FileLock
+from platformdirs import user_cache_path
 
 
 _STAN_CODE = r"""
@@ -60,7 +63,7 @@ def _optional_dependencies():
         return importlib.import_module("cmdstanpy"), importlib.import_module("arviz")
     except ImportError as exc:
         raise ImportError(
-            "bayes_backend='stan' requires cmdstanpy and arviz; install the package's "
+            "bayes_backend='stan' requires cmdstanpy and arviz; install the package or its compatible "
             "[stan] extra and configure an existing CmdStan installation. "
             "This function does not install CmdStan automatically."
         ) from exc
@@ -96,13 +99,18 @@ def _prepare_model(directory, cmdstanpy):
     except (ValueError, OSError) as exc:
         raise RuntimeError(
             "No usable CmdStan installation was found. Configure CMDSTAN before "
-            "using bayes_backend='stan'; automatic installation is disabled."
+            "sampling, or install the archive toolchain with python -m cmdstanpy.install_cmdstan --version 2.35.0."
         ) from exc
     digest = hashlib.sha256(_STAN_CODE.encode("utf-8")).hexdigest()
     toolchain = hashlib.sha256((cmdstan_path + str(version)).encode()).hexdigest()[:12]
     directory.mkdir(parents=True, exist_ok=True)
     source = directory / f"random_calibration_{digest}_{toolchain}.stan"
     # Never replace an arbitrary file, including a symlink at the reserved name.
+    with FileLock(str(source) + ".lock"):
+        return _load_model(source, cmdstan_path, version, digest)
+
+
+def _load_model(source, cmdstan_path, version, digest):
     if source.is_symlink():
         raise FileExistsError(f"Refusing to use a symlink for Stan source: {source}")
     try:
@@ -112,10 +120,10 @@ def _prepare_model(directory, cmdstanpy):
         if source.read_text(encoding="utf-8") != _STAN_CODE:
             raise FileExistsError(f"Refusing to overwrite different Stan source: {source}") from None
     model = _cached_model(str(source), cmdstan_path, tuple(version) if version else None)
-    return model, directory, digest, version
+    return model, source.parent, digest, version
 
 
-def _summarize_fit(fit, arviz, *, chains, retained, probs, directory):
+def _summarize_fit(fit, arviz, *, chains, retained, probs, directory, max_treedepth=10):
     draws = np.asarray(fit.stan_variable("p"), dtype=float)
     if (draws.shape != (chains * retained, 2) or not np.isfinite(draws).all()
             or (draws < 0).any()
@@ -149,8 +157,8 @@ def _summarize_fit(fit, arviz, *, chains, retained, probs, directory):
     max_rhat = float(summary.r_hat.max())
     min_bulk, min_tail = float(summary.ess_bulk.min()), float(summary.ess_tail.min())
     divergences = int(np.asarray(methods["divergent__"]).sum())
-    treedepth = int((np.asarray(methods["treedepth__"]) >= 10).sum())
-    finite = bool(np.isfinite(summary[["r_hat", "ess_bulk", "ess_tail"]]).all().all()
+    treedepth = int((np.asarray(methods["treedepth__"]) >= max_treedepth).sum())
+    finite = bool(np.isfinite(summary[required]).all().all()
                   and np.isfinite(bfmi).all())
     flags = [name for name, failed in (
         ("nonfinite_diagnostics", not finite), ("rhat", max_rhat >= 1.01),
@@ -159,7 +167,7 @@ def _summarize_fit(fit, arviz, *, chains, retained, probs, directory):
         ("bfmi", bfmi.min() < .3)) if failed]
     parameters = {}
     for name, row in summary.iterrows():
-        available = bool(np.isfinite(row[["r_hat", "ess_bulk", "ess_tail"]]).all())
+        available = bool(np.isfinite(row[required]).all())
         parameters[name] = {
             "rhat": float(row.r_hat), "ess_bulk": float(row.ess_bulk),
             "ess_tail": float(row.ess_tail), "mcse_mean": float(row.mcse_mean),
@@ -196,32 +204,41 @@ def _summarize_fit(fit, arviz, *, chains, retained, probs, directory):
 
 
 def _sample_stan_posterior(V, C, *, prior, iterations, burn_in, thin, chains,
-                           seed, stan_directory, probs):
+                           seed, stan_directory, probs, adapt_delta, max_treedepth):
     """Run original NUTS settings, retaining ceil((iterations-burn_in)/thin).
 
     CmdStan and Gibbs both keep this number of draws, but the trajectories and
     thinning phases are sampler-specific; equal seeds do not imply equal draws.
     The caller validates general counts, priors, sampler settings, and seed.
-    Each fit has an independent output directory and leaves its CSV evidence.
+    Each fit has an independent output directory. Explicit destinations retain CSVs.
     """
     data = _stan_data(V, C, prior)
     cmdstanpy, arviz = _optional_dependencies()
     started = time.monotonic()
-    model, directory, digest, version = _prepare_model(stan_directory, cmdstanpy)
-    output = Path(tempfile.mkdtemp(prefix="fit_", dir=directory))
-    sampling_started = time.monotonic()
-    fit = model.sample(
-        data=data, chains=chains, parallel_chains=chains, threads_per_chain=1,
-        chain_ids=list(range(1, chains + 1)), seed=int(seed), iter_warmup=burn_in,
-        iter_sampling=iterations - burn_in, thin=thin, adapt_delta=.9,
-        max_treedepth=10, metric="diag_e", inits=2., save_warmup=False,
-        sig_figs=18, show_progress=False, show_console=False, refresh=100,
-        output_dir=str(output),
-    )
-    sampling_seconds = time.monotonic() - sampling_started
-    retained = (iterations - burn_in + thin - 1) // thin
-    draws, diagnostics = _summarize_fit(
-        fit, arviz, chains=chains, retained=retained, probs=probs, directory=output)
+    cache = (user_cache_path("calibration-benchmark") / "stan"
+             if stan_directory is None else stan_directory)
+    model, directory, digest, version = _prepare_model(cache, cmdstanpy)
+    with ExitStack() as stack:
+        if stan_directory is None:
+            output = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="calibration-fit-")))
+        else:
+            output = Path(tempfile.mkdtemp(prefix="fit_", dir=directory))
+        sampling_started = time.monotonic()
+        fit = model.sample(
+            data=data, chains=chains, parallel_chains=chains, threads_per_chain=1,
+            chain_ids=list(range(1, chains + 1)), seed=int(seed), iter_warmup=burn_in,
+            iter_sampling=iterations - burn_in, thin=thin, adapt_delta=adapt_delta,
+            max_treedepth=max_treedepth, metric="diag_e", inits=2., save_warmup=False,
+            sig_figs=18, show_progress=False, show_console=False, refresh=100,
+            output_dir=str(output),
+        )
+        sampling_seconds = time.monotonic() - sampling_started
+        retained = (iterations - burn_in + thin - 1) // thin
+        draws, diagnostics = _summarize_fit(
+            fit, arviz, chains=chains, retained=retained, probs=probs, directory=output,
+            max_treedepth=max_treedepth)
+    if stan_directory is None:
+        diagnostics["output_dir"] = None
     diagnostics.update(
         iterations=iterations, burn_in=burn_in, thin=thin, stan_seed=int(seed),
         model_sha256=digest, cmdstan_version=version,

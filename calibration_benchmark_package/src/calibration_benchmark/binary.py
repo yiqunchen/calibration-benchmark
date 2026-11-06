@@ -4,7 +4,7 @@
 true labels (0, 1), columns index predictions (0, 1). Random calibration has
 common population prevalence; stratified calibration conditions on row quotas.
 Both designs assume a fixed confusion matrix shared with the target sample.
-See README.md for the supported methods, assumptions, and usage.
+See docs/methods.md for equations, provenance, and deliberate source differences.
 """
 from __future__ import annotations
 
@@ -113,25 +113,27 @@ def _binary_bootstrap_counts(V, C, *, n_bootstrap, rng, calibration_design="rand
 
 
 def _bootstrap(V, C, *, pseudocount, n_bootstrap, rng, tol, probs,
-               calibration_design="random", bootstrap_invalid="fail"):
+               calibration_design, bootstrap_invalid):
     Vstar, Cstar = _binary_bootstrap_counts(
         V, C, n_bootstrap=n_bootstrap, rng=rng, calibration_design=calibration_design)
     f, t = _rates(Cstar, pseudocount=pseudocount)
     draws = _clip01(_raw_corrected_count(Vstar[:, 1] / V.sum(), f, t, tol=tol))
     usable = np.isfinite(draws)
-    diagnostics = {"draws_requested": n_bootstrap, "draws_usable": int(usable.sum()),
+    # Each policy uses the same attempted draws; only the minimum count differs.
+    minimum = {"fail": n_bootstrap, "min_80pct": n_bootstrap - n_bootstrap // 5,
+               "omit": 1}[bootstrap_invalid]
+    n_usable = int(usable.sum())
+    diagnostics = {"draws_requested": n_bootstrap, "draws_usable": n_usable,
+                   "minimum_usable": minimum,
                    "draws_invalid": int((~usable).sum()),
                    "bootstrap_invalid": bootstrap_invalid,
                    "empty_row_draws": int(np.any(Cstar.sum(axis=2) == 0, axis=1).sum()),
                    "nonidentifiable_draws": int((np.abs(t - f) <= tol).sum())}
-    # Dropping invalid draws changes the reference distribution and is opt-in.
-    # The historical notebook's nanquantile policy conditions on usable draws.
-    if not usable.all():
-        if bootstrap_invalid == "fail" or not usable.any():
-            return (float("nan"), float("nan")), "bootstrap_incomplete", diagnostics
-        bounds = tuple(float(x) for x in np.quantile(draws[usable], probs))
-        return bounds, "bootstrap_partial", diagnostics
-    return tuple(float(x) for x in np.quantile(draws, probs)), "ok", diagnostics
+    if n_usable < minimum:
+        return (float("nan"), float("nan")), "bootstrap_incomplete", diagnostics
+    bounds = tuple(float(x) for x in np.quantile(draws[usable], probs))
+    status = "ok" if n_usable == n_bootstrap else "bootstrap_partial"
+    return bounds, status, diagnostics
 
 
 def _moment_propagation(V, C, *, component_prior, n_draws, rng, tol, probs,
@@ -199,7 +201,7 @@ def estimate_prevalence(
     n_bootstrap=1500, n_draws=4000, strength=20., anchor_epsilon=.05,
     component_prior=(1., 1.), iterations=4000, burn_in=1000, thin=1,
     chains=None, rng=None, tol=1e-12, bayes_backend="auto", stan_directory=None,
-    bootstrap_invalid="fail",
+    bootstrap_invalid="auto", stan_adapt_delta=None, stan_max_treedepth=None,
 ) -> BinaryResult:
     """Estimate positive-class prevalence using one selected method.
 
@@ -228,13 +230,14 @@ def estimate_prevalence(
         NumPy RNG state is untouched. Bootstrap sampling order is target then C.
     n_bootstrap, n_draws : int
         Bootstrap attempts and independent component draws, respectively.
-    bootstrap_invalid : {"fail", "omit"}
-        "fail" (the default) makes percentile bounds undefined if any
-        bootstrap draw is undefined. "omit" reproduces the original
-        notebook's finite-draw quantiles and reports ``bootstrap_partial``
-        when any draw is omitted. Both policies report
-        ``bootstrap_incomplete`` if no draw is usable. "omit" is valid only
-        when a percentile bootstrap interval is selected.
+    bootstrap_invalid : {"auto", "min_80pct", "fail", "omit"}
+        For percentile intervals, "auto" selects "min_80pct". At least 80%
+        of requested resamples must give finite estimates. "fail" requires
+        every draw, as in the random-calibration archive. "omit" requires
+        one usable draw, as in the original stratified CI notebook.
+        Bounds use all usable draws. Partial success is reported as
+        ``bootstrap_partial``. Below the policy minimum, the original estimate
+        is retained with NaN bounds and status ``bootstrap_incomplete``.
     strength, anchor_epsilon : float
         Calibration row pseudocount strength and softened-identity error rate.
         Used only for shrinkage methods. Epsilon must be in (0, 0.5).
@@ -247,19 +250,24 @@ def estimate_prevalence(
         None selects four chains for random calibration or one for stratified
         CIMH. Gibbs and Stan require at least two; CIMH requires exactly one.
     bayes_backend : {"auto", "gibbs", "stan", "cimh"}
-        "auto" chooses Gibbs for random calibration and the original one-chain
+        "auto" chooses Stan for random calibration and the original one-chain
         collapsed independence MH (CIMH) for stratified calibration. CIMH uses a
         uniform prevalence prior and descriptive one-chain diagnostics. Gibbs
         and Stan support only random calibration; CIMH supports only stratified.
         Stan runs the original repository's NUTS model
-        and diagnostic thresholds, with optional cmdstanpy and arviz packages
+        and diagnostic thresholds, with cmdstanpy and arviz
         and an existing CmdStan installation. An integer rng seed is passed
         unchanged to Stan and must be in [0, 2**32 - 1]. All backends retain
         ceil((iterations-burn_in)/thin) draws per chain; trajectories differ.
     stan_directory : path-like, optional
-        Required with bayes_backend="stan". Model source, compiled executable,
-        and separate per-fit CSV/diagnostic directories are saved here.
+        Supply a directory to retain model and per-fit CSV/diagnostic files.
+        By default only the compiled model is cached and fit files are temporary.
         Valid only for Bayesian methods using the Stan backend.
+    stan_adapt_delta : float, optional
+        Stan target acceptance probability in (0, 1). The archive uses 0.9.
+    stan_max_treedepth : int, optional
+        Positive Stan tree-depth limit. Hits are counted against this limit.
+        The archive uses 10.
     tol : float
         Absolute denominator tolerance in [0, 1). Near-singular inverse-based
         methods report nonidentifiability instead of choosing an arbitrary point.
@@ -285,13 +293,13 @@ def estimate_prevalence(
         raise ValueError(f"bayes_backend='{bayes_backend}' is only valid for Bayesian methods")
     if is_bayes:
         if bayes_backend == "auto":
-            bayes_backend = "cimh" if calibration_design == "stratified" else "gibbs"
+            bayes_backend = "cimh" if calibration_design == "stratified" else "stan"
         if (bayes_backend == "cimh") != (calibration_design == "stratified"):
             raise ValueError("CIMH requires stratified calibration; Gibbs and Stan require random calibration")
     if stan_directory is not None and (not is_bayes or bayes_backend != "stan"):
         raise ValueError("stan_directory is only valid for Bayesian methods with bayes_backend='stan'")
-    if bayes_backend == "stan" and stan_directory is None:
-        raise ValueError("an explicit stan_directory is required for bayes_backend='stan'")
+    if (stan_adapt_delta is not None or stan_max_treedepth is not None) and bayes_backend != "stan":
+        raise ValueError("stan_adapt_delta and stan_max_treedepth require the Stan backend")
     V = _counts(target_counts, (2,), "target_counts")
     C = None if calibration_counts is None else _counts(calibration_counts, (2, 2), "calibration_counts")
     if C is None and method != "classify_count":
@@ -311,10 +319,12 @@ def estimate_prevalence(
         allowed.add("asymptotic")
     if not isinstance(selected_interval, (str, type(None))) or selected_interval not in allowed:
         raise ValueError(f"interval is incompatible with {method}; allowed: {list(allowed)}")
-    if not isinstance(bootstrap_invalid, str) or bootstrap_invalid not in ("fail", "omit"):
-        raise ValueError("bootstrap_invalid must be 'fail' or 'omit'")
-    if bootstrap_invalid != "fail" and selected_interval != "percentile":
-        raise ValueError("bootstrap_invalid='omit' requires a percentile bootstrap interval")
+    if not isinstance(bootstrap_invalid, str) or bootstrap_invalid not in ("auto", "min_80pct", "fail", "omit"):
+        raise ValueError("bootstrap_invalid must be 'auto', 'min_80pct', 'fail', or 'omit'")
+    if bootstrap_invalid == "auto" and selected_interval == "percentile":
+        bootstrap_invalid = "min_80pct"
+    if bootstrap_invalid in ("min_80pct", "omit") and selected_interval != "percentile":
+        raise ValueError(f"bootstrap_invalid={bootstrap_invalid!r} requires a percentile bootstrap interval")
     settings = {"calibration_design": calibration_design,
                 "population_model": ("matched_prevalence" if calibration_design == "random"
                                      else "conditional_fixed_rows"),
@@ -404,6 +414,10 @@ def estimate_prevalence(
         if bayes_backend == "stan":
             from ._stan import _sample_stan_posterior
 
+            adapt_delta = .9 if stan_adapt_delta is None else _real(stan_adapt_delta, "stan_adapt_delta")
+            if not 0 < adapt_delta < 1:
+                raise ValueError("stan_adapt_delta must lie strictly between zero and one")
+            max_depth = 10 if stan_max_treedepth is None else _positive_int(stan_max_treedepth, "stan_max_treedepth")
             if isinstance(rng, (int, np.integer)):
                 stan_seed = int(rng)
                 if not 0 <= stan_seed <= np.iinfo(np.uint32).max:
@@ -412,9 +426,10 @@ def estimate_prevalence(
                 stan_seed = int(generator.integers(0, 2**32, dtype=np.uint64))
             draws, diagnostics = _sample_stan_posterior(
                 V, C, prior=prior, iterations=iterations, burn_in=burn_in, thin=thin,
-                chains=chains, seed=stan_seed, stan_directory=stan_directory, probs=probs)
-            settings.update(stan_seed=stan_seed, stan_directory=str(stan_directory),
-                            adapt_delta=.9, max_treedepth=10, metric="diag_e", inits=2.,
+                chains=chains, seed=stan_seed, stan_directory=stan_directory, probs=probs,
+                adapt_delta=adapt_delta, max_treedepth=max_depth)
+            settings.update(stan_seed=stan_seed, stan_directory=None if stan_directory is None else str(stan_directory),
+                            adapt_delta=adapt_delta, max_treedepth=max_depth, metric="diag_e", inits=2.,
                             sig_figs=18)
         elif bayes_backend == "cimh":
             from ._cimh import _sample_cimh

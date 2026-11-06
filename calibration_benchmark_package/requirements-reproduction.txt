@@ -1,0 +1,10 @@
+# Original random-calibration numerical environment; use Python 3.11.
+# Install the package with `pip install -e '.[notebook]'` after these pins.
+# CmdStan 2.35.0 must be installed separately for original Stan trajectories.
+numpy==1.26.4
+scipy==1.10.1
+pandas==2.2.2
+cmdstanpy==1.2.5
+arviz==0.20.0
+# Plot renderer dependency; original plotting version was not recorded.
+matplotlib>=3.7,<3.10

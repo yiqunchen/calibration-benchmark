@@ -78,9 +78,9 @@ def test_stratified_bootstrap_point_and_percentiles_from_independent_counts(meth
     assert result.status == "ok"
 
 
-def test_main_stratified_api_retains_strict_singular_bootstrap_policy():
+def test_explicit_strict_policy_with_singular_stratified_draws():
     result = estimate_prevalence([6, 4], [[1, 1], [1, 3]], calibration_design="stratified",
-                                 n_bootstrap=200, rng=107)
+                                 bootstrap_invalid="fail", n_bootstrap=200, rng=107)
     assert np.isfinite(result.estimate)
     assert result.status == "bootstrap_incomplete"
     assert np.isnan(result.ci_lower) and np.isnan(result.ci_upper)
@@ -177,14 +177,6 @@ def test_bayesian_backend_requires_matching_likelihood(design, backend):
 def test_cimh_rejects_unsupported_chain_counts(chains):
     with pytest.raises((TypeError, ValueError), match="chains|one chain"):
         estimate_prevalence(V, C, method="bayes_weak", calibration_design="stratified", chains=chains)
-
-
-def test_auto_random_backend_preserves_explicit_gibbs_defaults():
-    options = dict(method="bayes_weak", iterations=40, burn_in=8, rng=7)
-    auto = estimate_prevalence(V, C, **options)
-    explicit = estimate_prevalence(V, C, bayes_backend="gibbs", chains=4, **options)
-    assert auto.to_dict() == explicit.to_dict()
-    assert auto.settings["bayes_backend"] == "gibbs"
 
 
 def test_nonbayesian_method_rejects_explicit_cimh():

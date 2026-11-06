@@ -238,6 +238,7 @@ def run_binary_benchmark(
             _validate_finite_options(values)
             options[method] = dict(values)
 
+    recorded_options = _json_value(options)
     records: list[dict[str, Any]] = []
     counts: list[dict[str, Any]] = []
     diagnostics: list[dict[str, Any]] = []
@@ -276,7 +277,8 @@ def run_binary_benchmark(
                     for method in methods:
                         stream = "bootstrap" if method in {"constrained_bootstrap", "shrinkage_bootstrap"} else method
                         method_seed = _seed_for(seed, *identity, stream)
-                        if options.get(method, {}).get("bayes_backend") == "stan":
+                        if (method in ("bayes_weak", "bayes_shrinkage") and
+                                options.get(method, {}).get("bayes_backend", "auto") in ("auto", "stan")):
                             # CmdStan accepts only unsigned 32-bit seeds. Record
                             # the actual seed so direct replay uses the same fit.
                             method_seed = (method_seed % 2**32) or 1
@@ -284,6 +286,8 @@ def run_binary_benchmark(
                             target, calibration, method=method, calibration_design="random",
                             confidence_level=confidence_level, rng=method_seed, **options.get(method, {})
                         )
+                        if result.interval_kind == "percentile":
+                            recorded_options.setdefault(method, {})["bootstrap_invalid"] = result.settings["bootstrap_invalid"]
                         fit_common = {**common, "class_id": 1, "method": method, "method_seed": method_seed}
                         records.append({
                             **fit_common,
@@ -312,7 +316,7 @@ def run_binary_benchmark(
         "n_reps": n_reps,
         "seed": seed,
         "confidence_level": confidence_level,
-        "method_options": _json_value(options),
+        "method_options": recorded_options,
         "calibration_design": "random",
         "population_assumption": "equal prevalence and confusion probabilities in independent samples",
         "calibration_budget": "fixed total; true-class row totals are random",
