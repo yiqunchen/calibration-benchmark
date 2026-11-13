@@ -238,7 +238,7 @@ def mle_alternating_start(target, calibration, start, max_cycles=40):
     return np.r_[p, matrix.ravel()], np.asarray(trace)
 
 
-def mle_estimate(target, calibration, initial_fit=None, *, alternating=False, interior_starts=True):
+def mle_estimate(target, calibration, initial_fit=None, *, alternating=False):
     """Joint label-shift MLE, then minimum ||pi||^2 at the best likelihood.
 
     rho profiles out as n/m. The saturated branch is globally certified.
@@ -332,7 +332,7 @@ def mle_estimate(target, calibration, initial_fit=None, *, alternating=False, in
         if initial_matrix.shape != (k, k):
             raise ValueError("MLE warm start requires a k by k matrix.")
         starts.append(np.r_[initial_p, initial_matrix.ravel()])
-    interior = list(mle_interior_initial_values(target, calibration)) if interior_starts else []
+    interior = list(mle_interior_initial_values(target, calibration))
     starts.extend(interior)
     if alternating:
         for start in interior:

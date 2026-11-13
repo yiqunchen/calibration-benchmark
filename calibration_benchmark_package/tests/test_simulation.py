@@ -76,13 +76,18 @@ def test_generator_rejects_invalid_values(name, value):
         simulate_binary(**arguments)
 
 
-@pytest.mark.parametrize("policy", ["auto", "omit", "fail"])
+@pytest.mark.parametrize("policy", [None, "auto", "omit", "fail"])
 def test_benchmark_records_resolved_bootstrap_policy(policy):
-    options = {"constrained_bootstrap": {"n_bootstrap": 20, "bootstrap_invalid": policy}}
-    result = study(methods=["constrained_bootstrap"], method_options=options)
-    expected = "min_80pct" if policy == "auto" else policy
-    assert result.config["method_options"]["constrained_bootstrap"]["bootstrap_invalid"] == expected
-    assert options["constrained_bootstrap"]["bootstrap_invalid"] == policy
+    methods = ["constrained_bootstrap", "shrinkage_bootstrap"]
+    options = {method: {"n_bootstrap": 20} for method in methods}
+    if policy is not None:
+        for values in options.values():
+            values["bootstrap_invalid"] = policy
+    result = study(methods=methods, method_options=options)
+    expected = "min_80pct" if policy in (None, "auto") else policy
+    for method in methods:
+        assert result.config["method_options"][method]["bootstrap_invalid"] == expected
+        assert options[method].get("bootstrap_invalid") == policy
 
 
 def test_benchmark_schema_and_direct_fit_replay():

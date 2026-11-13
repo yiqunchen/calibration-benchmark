@@ -25,7 +25,9 @@ The CSV includes the three policies, both methods, all denominators and per-cell
 
 ## Binary and K-class package checks
 
-At K=5 and K=20, the seven non-Stan methods agreed with the group programs at revision `8eb3c4d` in both matched and label-shift test cases. At K=5, real Stan fits with weak and shrinkage priors matched the reference posterior summaries in both settings. Some saved paper rows differ from the current source programs. The K-class guide reports the observed discrepancies and the scope of those comparisons. [K-class validation](multiclass.md#validation-scope)
+On November 13, 2026, the multiclass estimator was compared with the matched and label-shift K=5 study programs at revision `45b853e`. In 118 non-Stan comparisons, point estimates and interval endpoints agreed within `2e-14`, including which values were unavailable. Classwise availability flags, failure reasons, and all 14 warnings matched. The comparisons included solver and resampling errors, malformed draws, and the cutoffs of at least 1,200 of 1,500 bootstrap draws and strictly more than 3,000 of 4,000 component draws.
+
+In 36 controlled Stan comparisons, the package and reference runners received the same simulated backend outcomes. Estimates, bounds, warnings, and failure reasons matched for both priors in both populations. Earlier checks with real Stan sampling compared posterior means and intervals for both priors and populations. The simulation counts and projected PPI points and bounds were also checked against the study programs across all ten K=5 scenarios. [K-class validation](multiclass.md#validation-scope)
 
 ## Stan default validation (November 2026)
 

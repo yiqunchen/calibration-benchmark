@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from math import isfinite, nan
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -38,7 +39,7 @@ class BinaryResult:
 
 @dataclass(frozen=True)
 class MulticlassResult:
-    """Vector estimate and classwise marginal intervals in explicit class order."""
+    """Vector estimates, marginal intervals, and classwise failure details."""
 
     estimate: tuple[float, ...]
     ci_lower: tuple[float, ...] | None
@@ -52,6 +53,8 @@ class MulticlassResult:
     settings: dict[str, Any] = field(default_factory=dict)
     status: str = "ok"
     diagnostics: dict[str, Any] = field(default_factory=dict)
+    interval_available: tuple[bool, ...] = field(init=False)
+    failure_reason: tuple[str, ...] = field(init=False)
 
     def __post_init__(self) -> None:
         size = len(self.classes)
@@ -62,6 +65,29 @@ class MulticlassResult:
         if self.ci_lower is not None:
             if len(self.ci_lower) != size or len(self.ci_upper) != size:
                 raise ValueError("interval endpoint vectors must match classes")
+
+        # Availability depends on the endpoints; a missing point is reported separately.
+        flags = ((False,) * size if self.ci_lower is None else tuple(
+            isfinite(lo) and isfinite(hi) and lo <= hi for lo, hi in zip(self.ci_lower, self.ci_upper)
+        ))
+        method_failure = self.diagnostics.get("failure_reason", "")
+        reasons = []
+        for index, point in enumerate(self.estimate):
+            problems = []
+            if not isfinite(point):
+                problems.append("nonfinite point estimate")
+            if self.ci_lower is not None and not flags[index]:
+                lo, hi = self.ci_lower[index], self.ci_upper[index]
+                problems.append("nonfinite interval endpoint" if not (isfinite(lo) and isfinite(hi))
+                                else "interval endpoints out of order")
+            reasons.append((method_failure or "; ".join(problems)) if problems else "")
+        object.__setattr__(self, "interval_available", flags)
+        object.__setattr__(self, "failure_reason", tuple(reasons))
+        # The label-shift study clears both endpoints of a failed class interval.
+        if self.settings.get("population") == "label_shift" and self.ci_lower is not None and not all(flags):
+            for field_name in ("ci_lower", "ci_upper"):
+                bounds = tuple(x if valid else nan for x, valid in zip(getattr(self, field_name), flags))
+                object.__setattr__(self, field_name, bounds)
 
     def to_dict(self) -> dict[str, Any]:
         """Return an independent record; this container provides no estimator."""

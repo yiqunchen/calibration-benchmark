@@ -39,6 +39,30 @@ def test_multiclass_has_separate_entry_point_and_result():
     assert multiclass.estimate_prevalence is not estimate_prevalence
 
 
+@pytest.mark.parametrize("population", ["matched", "label_shift"])
+def test_classwise_failure_reasons_preserve_valid_intervals_and_points(population):
+    fit = multiclass_record(estimate=(np.nan, .2, .8), ci_lower=(-.1, .8, np.nan),
+                            ci_upper=(1.1, .2, .9), settings={"population": population})
+    assert fit.interval_available == (True, False, False)
+    assert fit.failure_reason == ("nonfinite point estimate", "interval endpoints out of order",
+                                  "nonfinite interval endpoint")
+    assert fit.ci_lower[0] == -.1 and fit.ci_upper[0] == 1.1
+    if population == "label_shift":
+        assert np.isnan(fit.ci_lower[1:]).all() and np.isnan(fit.ci_upper[1:]).all()
+    else:
+        assert fit.ci_lower[1] == .8 and fit.ci_upper[1:] == (.2, .9)
+    assert fit.to_dict()["failure_reason"] == fit.failure_reason
+
+
+def test_point_only_fit_distinguishes_suppressed_intervals_from_failure():
+    fit = multiclass_record()
+    assert fit.interval_available == (False, False, False)
+    assert fit.failure_reason == ("", "", "")
+    failed = multiclass_record(estimate=(np.nan,) * 3, status="fit_failed",
+                               diagnostics={"failure_reason": "Point fit failed"})
+    assert failed.failure_reason == ("Point fit failed",) * 3
+
+
 @pytest.mark.parametrize("changes", [
     {"classes": (0, 1)}, {"classes": (0, 0, 1)}, {"classes": (0,)},
     {"ci_lower": (.1, .2, .4)}, {"ci_upper": (.3, .4, .6)},

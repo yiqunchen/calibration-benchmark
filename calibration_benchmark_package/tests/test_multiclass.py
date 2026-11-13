@@ -5,6 +5,9 @@ import numpy as np
 import pytest
 from calibration_benchmark.multiclass import estimate_prevalence
 from calibration_benchmark import multiclass
+from calibration_benchmark.multiclass_simulation import (
+    simulate_multiclass, run_multiclass_benchmark, summarize_multiclass,
+)
 
 
 def research_counts(k):
@@ -14,44 +17,16 @@ def research_counts(k):
     return target, calibration
 
 
-class RecordedBootstrap(np.random.Generator):
-    """Replay the target and calibration multinomial calls from the K=20 reference."""
-
-    def __init__(self, target, calibration, draws):
-        super().__init__(np.random.PCG64(3245))
-        self.requests = [
-            (target, np.asarray(draws["target"])),
-            (calibration.ravel(), np.asarray(draws["calibration"]).reshape(-1, calibration.size)),
-        ]
-
-    def multinomial(self, n, pvals, size=None):
-        assert self.requests, "unexpected extra multinomial draw"
-        observed, samples = self.requests.pop(0)
-        assert n == observed.sum() and size == len(samples)
-        np.testing.assert_array_equal(pvals, observed / n)
-        return samples.copy()
-
-
-@pytest.mark.parametrize("k", [5, 20])
 @pytest.mark.parametrize("population", ["matched", "label_shift"])
-def test_paper_reference_points_and_bounds(k, population):
-    # Frozen directly from the pinned standalone implementations. Compare
-    # both ends of the ordered vector to detect class orientation errors.
+def test_paper_reference_points_and_bounds(population):
+    # Compare both ends of the class vector against the frozen K=5 reference.
+    k = 5
     path = Path(__file__).with_name("multiclass_reference.json")
-    reference = json.loads(path.read_text())
-    expected = reference[f"{k}:{population}"]
+    expected = json.loads(path.read_text())[f"{k}:{population}"]
     target, calibration = research_counts(k)
     for method, ends in expected.items():
-        # NumPy versions can generate different multinomial samples from the same seed.
-        # These 12 paired draws were recorded from group revision 8eb3c4d with NumPy
-        # 2.4.6 and seed 3245. Both K=20 group programs share them across these methods.
-        rng = 3245
-        if k == 20 and method in ("CCC", "Shrinkage-CCC", "MLE"):
-            rng = RecordedBootstrap(target, calibration, reference["k20_bootstrap_draws"])
         fit = estimate_prevalence(target, calibration, method=method, population=population,
-                                  n_bootstrap=12, n_draws=16, rng=rng)
-        if isinstance(rng, RecordedBootstrap):
-            assert not rng.requests, "estimator did not use both sets of reference draws"
+                                  n_bootstrap=12, n_draws=16, rng=3245)
         assert fit.status == "ok" and fit.classes == tuple(range(k))
         np.testing.assert_allclose(np.array([fit.estimate, fit.ci_lower, fit.ci_upper])[:, [0,-1]],
                                    ends, atol=2e-9, rtol=0)
@@ -91,11 +66,87 @@ def test_shift_mle_nonsaturated_multistart():
         mle_log_likelihood(v, c, np.array([0.,1.]), np.array([[.75,.25],[14/120,106/120]]))-1e-7)
 
 
-def test_empty_rows_ppi_and_strict_draw_acceptance(monkeypatch):
+@pytest.mark.parametrize("k", [3, 5, 20])
+@pytest.mark.parametrize("population", ["matched", "label_shift"])
+def test_projected_ppi_point_and_paired_bootstrap(k, population):
+    target = np.zeros(k, int)
+    target[:3] = [2, 3, 5]
+    c = np.zeros((k, k), int)
+    c[0, 0], c[0, 1], c[2, 2] = 1, 4, 5
+    fit = estimate_prevalence(target, c, method="PPI", population=population,
+                              rng=7, n_bootstrap=29, confidence_level=.8)
+    assert fit.status == "ok" and fit.interval_kind == "percentile"
+    assert fit.diagnostics["draws_usable"] == 29
+    # The raw point is (.6, -.1, .5). Moving the negative mass back onto
+    # the simplex subtracts .05 from each of the two positive components.
+    np.testing.assert_allclose(fit.estimate, np.r_[.55, 0, .45, np.zeros(k - 3)], atol=1e-12)
+
+    rng = np.random.default_rng(7)
+    vdraws = rng.multinomial(10, target / 10, size=29)
+    cdraws = rng.multinomial(10, c.ravel() / 10, size=29).reshape(-1, k, k)
+    raw = (vdraws + cdraws.sum(axis=2) - cdraws.sum(axis=1)) / 10
+    # Independent projection by bisection: sum(max(raw - threshold, 0)) = 1.
+    projected = []
+    for row in raw:
+        lo, hi = row.min() - 1, row.max()
+        for _ in range(55):
+            threshold = (lo + hi) / 2
+            if np.maximum(row - threshold, 0).sum() > 1:
+                lo = threshold
+            else:
+                hi = threshold
+        projected.append(np.maximum(row - hi, 0))
+    np.testing.assert_allclose([fit.ci_lower, fit.ci_upper],
+                               np.quantile(projected, [.1, .9], axis=0), atol=1e-12)
+
+
+@pytest.mark.parametrize("usable", [8, 7])
+def test_projected_ppi_percentiles_require_80_percent_of_paired_draws(usable):
+    class PartiallyMissingBootstrap(np.random.Generator):
+        def multinomial(self, n, pvals, size=None):
+            observed = super().multinomial(n, pvals, size).astype(float)
+            observed[usable:] = np.nan
+            return observed
+
+    target, calibration = research_counts(5)
+    fit = estimate_prevalence(target, calibration, method="PPI", n_bootstrap=10,
+                              rng=PartiallyMissingBootstrap(np.random.PCG64(7)))
+    assert np.isfinite(fit.estimate).all()
+    assert fit.diagnostics["draws_usable"] == usable and fit.diagnostics["minimum_usable"] == 8
+    if usable == 8:
+        assert fit.status == "ok" and np.isfinite(fit.ci_lower).all()
+    else:
+        assert fit.status == "bootstrap_incomplete"
+        assert np.isnan(fit.ci_lower).all() and np.isnan(fit.ci_upper).all()
+
+
+def test_large_singular_ccc_shares_mass_between_identical_classes():
+    k = 12
+    c = np.eye(k, dtype=int) * 30
+    c[1] = c[0]
+    v = np.zeros(k, dtype=int)
+    v[0], v[1], v[-1] = 7, 2, 3
+    # No row predicts class one. Its irreducible mass is distributed across
+    # the other prediction coordinates at the least-squares minimum.
+    expected = (v + 2 / (k - 1)) / v.sum()
+    expected[0] /= 2
+    expected[1] = expected[0]
+    fit = estimate_prevalence(v, c, method="CCC", interval=None)
+    assert fit.status == "ok"
+    np.testing.assert_allclose(fit.estimate, expected, atol=1e-9)
+
+
+def test_protocol_is_absent_from_fit_settings_and_call_signature():
+    target, calibration = research_counts(5)
+    fit = estimate_prevalence(target, calibration, method="ppi", interval=None)
+    assert "protocol" not in fit.settings
+    with pytest.raises(TypeError, match="unexpected keyword argument 'protocol'"):
+        estimate_prevalence(target, calibration, method="ppi", protocol="auto")
+
+
+def test_failed_multiclass_draws(monkeypatch):
     v, c = [20, 0, 0], [[1,9,0], [0,1,0], [0,0,1]]
-    raw = estimate_prevalence(v,c,method="PPI",protocol="k20")
-    projected = estimate_prevalence(v,c,method="PPI",protocol="paper",rng=7,n_bootstrap=10)
-    assert min(raw.ci_lower) < 0 and min(projected.ci_lower) >= 0
+
     def failing(*args):
         raise ArithmeticError("forced numeric failure")
     monkeypatch.setattr(multiclass, "ccc_constrained_correction", failing)
@@ -115,10 +166,31 @@ def test_empty_rows_ppi_and_strict_draw_acceptance(monkeypatch):
     assert np.isnan(fit.ci_lower).all() and calls == 11
 
 
+def test_shift_study_seeds_aggregation_and_estimands(tmp_path):
+    from calibration_benchmark.simulation import save_benchmark
+    options = dict(n_target=110,n_calibration=80,n_reps=3,seed=42,
+                   calibration_prevalence=[.6,.2,.2],methods=["labels","ppi","classify_count"],
+                   method_options={"ppi":{"n_bootstrap":10}})
+    p = [.2,.4,.4]
+    matrix = np.eye(3)*.7+.1
+    study = run_multiclass_benchmark(p,matrix,**options)
+    row = study.counts.iloc[1]
+    v,c = simulate_multiclass(p,matrix,n_target=110,n_calibration=80,
+                              calibration_prevalence=options["calibration_prevalence"],rng=row.data)
+    np.testing.assert_array_equal(c, row.calibration_counts)
+    replay = estimate_prevalence(v,c,method="ppi",n_bootstrap=10,rng=row.bootstrap)
+    actual = study.replicates.query("method == 'ppi' and rep == 1")
+    np.testing.assert_allclose(actual.ci_lower,replay.ci_lower)
+    summary = summarize_multiclass(study,truth="estimand").set_index("method")
+    assert summary.loc["labels","truth"] == "rho_true" and summary.loc["classify_count","truth"] == "q_true"
+    assert (summary.valid_points == 3).all()
+    assert save_benchmark(study,tmp_path)["diagnostics"].is_file()
+
+
 @pytest.mark.parametrize("v,c,kwargs", [
     ([1], [[1]], {}), ([1,1,0], [[1]], {}), ([2,True,1], np.eye(3), {}),
     ([2,2], None, {}), ([1,2], np.eye(2), {"method":"bad"}),
-    ([1,2], np.eye(2), {"population":"other"}), ([1,2], np.eye(2), {"protocol":"other"}),
+    ([1,2], np.eye(2), {"population":"other"}),
     ([1,2], np.eye(2), {"interval":"wald"}), ([1,2], np.eye(2), {"n_bootstrap":1}),
     ([1,2], np.eye(2), {"method":"Shrinkage-CCC","strength":0}),
     ([1,2], np.eye(2), {"stan_adapt_delta":.9}), ([1,2], np.eye(2), {"mle_alternating":True}),

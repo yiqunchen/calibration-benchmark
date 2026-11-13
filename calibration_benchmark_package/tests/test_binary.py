@@ -170,8 +170,8 @@ def test_too_few_usable_random_bootstrap_rows_withhold_bounds():
 
 @pytest.mark.parametrize("method", ["constrained_bootstrap", "shrinkage_bootstrap"])
 @pytest.mark.parametrize("attempts,usable,policy,minimum,available", [
-    (5, 4, "min_80pct", 4, True), (5, 3, "min_80pct", 4, False),
-    (6, 4, "min_80pct", 5, False), (6, 5, "min_80pct", 5, True),
+    (5, 4, None, 4, True), (5, 3, None, 4, False),
+    (6, 4, None, 5, False), (6, 5, None, 5, True),
     (5, 4, "fail", 5, False), (5, 1, "omit", 1, True), (5, 0, "omit", 1, False),
     (5, 5, "min_80pct", 4, True),
 ])
@@ -184,13 +184,14 @@ def test_bootstrap_policy_thresholds(monkeypatch, method, attempts, usable, poli
     tables[usable:, 1] = [5, 0]
     monkeypatch.setattr("calibration_benchmark.binary._binary_bootstrap_counts",
                         lambda *args, **kwargs: (targets, tables))
+    options = {} if policy is None else {"bootstrap_invalid": policy}
     fit = estimate_prevalence([6, 4], [[4, 1], [1, 4]], method=method, strength=0.,
-                              bootstrap_invalid=policy, n_bootstrap=attempts, rng=9)
+                              n_bootstrap=attempts, rng=9, **options)
     assert fit.estimate == pytest.approx(1 / 3)
     assert fit.diagnostics["draws_usable"] == usable
     assert fit.diagnostics["minimum_usable"] == minimum
     assert fit.diagnostics["draws_invalid"] == attempts - usable
-    assert fit.settings["bootstrap_invalid"] == policy
+    assert fit.settings["bootstrap_invalid"] == (policy or "min_80pct")
     if available:
         _assert_interval(fit, np.quantile(predicted[:usable] / 10, [.025, .975]))
         assert fit.status == ("ok" if attempts == usable else "bootstrap_partial")
@@ -200,8 +201,11 @@ def test_bootstrap_policy_thresholds(monkeypatch, method, attempts, usable, poli
 
 
 @pytest.mark.parametrize("design", ["random", "stratified"])
-def test_default_partial_interval_matches_finite_draw_quantiles(design):
-    options = dict(n_bootstrap=200, rng=107, calibration_design=design)
+@pytest.mark.parametrize("method", ["constrained_bootstrap", "shrinkage_bootstrap"])
+def test_default_partial_interval_matches_finite_draw_quantiles(design, method):
+    # A small gap tolerance makes some resamples unusable even after shrinkage.
+    options = dict(n_bootstrap=200, rng=107, calibration_design=design,
+                   method=method, strength=1., tol=.05)
     counts = ([6, 4], [[5, 5], [3, 7]])
     fit = estimate_prevalence(*counts, **options)
     legacy = estimate_prevalence(*counts, **options, bootstrap_invalid="omit")

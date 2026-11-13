@@ -9,6 +9,12 @@ The five-class experiment uses random calibration from the same population as
 the target sample, with Stan sampling for its two full Bayesian methods. Binary
 CIMH experiments and earlier validation studies are also included.
 
+## Python package
+
+The package estimates class prevalence from classifier predictions and a labeled calibration sample. It supports binary random or fixed-quota calibration and K-class estimation under matched sampling or label shift. [Installation and examples](calibration_benchmark_package/README.md)
+
+Binary percentile bootstrap intervals require at least 80% of the requested draws to succeed. Multiclass PPI projects both the point estimate and each bootstrap draw onto the probability simplex. The K-class walkthrough fits PPI from counts, simulates a five-class study scenario, and plots performance across replications. [Binary interval study](calibration_benchmark_package/docs/validation.md#binary-bootstrap-interval-coverage) · [K-class walkthrough](calibration_benchmark_package/examples/multiclass_usage.ipynb)
+
 ## Entry points
 
 | File | Purpose |

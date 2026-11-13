@@ -1,6 +1,6 @@
 # Source inventory and reproducibility audit
 
-The October 15, 2026 audit below maps the binary package to the original research notebooks and scripts. The later K-class implementation draws on the matched and transfer programs in group revision `8eb3c4d`. Its guide identifies the source files, protocol differences, and comparisons with saved paper results. [K-class source and validation](multiclass.md#validation-scope)
+The October 15, 2026 audit below maps the binary package to the original research notebooks and scripts. The K-class implementation follows the matched and label-shift programs from the K=5 study. Its guide identifies the source revision and reports comparisons with saved paper results. [K-class source and validation](multiclass.md#validation-scope)
 Original source and archive paths in this document are relative to the parent
 repository root, outside `calibration_benchmark_package/`. Those source files are preserved.
 

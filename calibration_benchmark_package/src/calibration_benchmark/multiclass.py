@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 from functools import partial
+import warnings
 
 import numpy as np
-from scipy.stats import norm
 
 from ._multiclass_numerics import (
-    ccc_constrained_correction, estimate_ccc, matched_mle_marginals,
-    ppi_estimate, project_to_simplex,
+    ccc_constrained_correction, clean_simplex_roundoff, estimate_ccc, matched_mle_marginals,
+    project_to_simplex, raw_ppi,
 )
 from ._multiclass_shift import mle_estimate
 from ._result import MulticlassResult
@@ -23,7 +23,6 @@ _SOURCE = {
 }
 METHODS = tuple(_SOURCE)
 __all__ = ["estimate_prevalence", "METHODS", "MulticlassResult"]
-_NUMERIC_ERRORS = (ArithmeticError, RuntimeError, np.linalg.LinAlgError)
 
 
 def _shrinkage(k, strength, epsilon):
@@ -36,63 +35,130 @@ def _shrinkage(k, strength, epsilon):
     return eta
 
 
-def _draw_summary(samples, fit, count, minimum, probs, diagnostics):
-    accepted = []
-    diagnostics.update(draws_requested=count, minimum_usable=minimum)
-    for args in samples:
+def _draws_above_threshold(target_draws, calibration_draws, fit, diag, k,
+                          component=False, transfer_mle=False):
+    """Attempt all draws. One unusable class makes that draw unusable."""
+    count, minimum = diag["draws_requested"], diag["minimum_usable"]
+    label = "BMP" if component else "Bootstrap"
+    if np.shape(target_draws) != (count, k) or np.shape(calibration_draws) != (count, k, k):
+        required = "draws" if component else "paired draws"
+        raise ValueError(f"{label} requires all {count} {required}.")
+    draws = np.empty((count, k))
+    usable = np.zeros(count, dtype=bool)
+    for index, (target, calibration) in enumerate(zip(target_draws, calibration_draws)):
         try:
-            point = fit(*args)
-            if not np.isfinite(point).all():
-                raise ArithmeticError("Nonfinite draw")
-            accepted.append(point)
-        except _NUMERIC_ERRORS as exc:
-            diagnostics.setdefault("first_draw_failure", str(exc))
-    diagnostics["draws_usable"] = len(accepted)
-    if len(accepted) < minimum:
-        return None
-    draws = np.asarray(accepted)
-    low, high = np.quantile(draws, probs, axis=0)
-    return draws.mean(axis=0), low, high
+            draws[index] = fit(target, calibration)
+            if not np.isfinite(draws[index]).all():
+                name = "Solver" if component else "Bootstrap fit"
+                raise ArithmeticError(f"{name} returned a nonfinite point estimate.")
+            usable[index] = True
+        except Exception as exc:
+            draw = f"draw {index + 1}" if transfer_mle else f"{label} draw {index + 1}/{count}"
+            diag.setdefault("first_draw_failure", f"{draw}: {type(exc).__name__}: {exc}")
+
+    accepted = int(usable.sum())
+    diag["draws_usable"] = accepted
+    if accepted < minimum:
+        if component:
+            reason = f"bmp_insufficient_usable: {accepted}/{count} usable draws; required > {minimum - 1}"
+        elif transfer_mle:
+            reason = (f"bootstrap_insufficient_usable: {accepted}/{count} usable; "
+                      f"minimum={minimum}; failed={count - accepted}")
+        else:
+            reason = (f"bootstrap_insufficient_usable: {accepted}/{count} usable draws; "
+                      f"required at least {minimum}")
+        raise RuntimeError(f"{reason}; first failure: {diag['first_draw_failure']}")
+    if transfer_mle and accepted < count:
+        warnings.warn(
+            f"MLE bootstrap: {accepted}/{count} usable; failed={count - accepted}; "
+            f"percentile interval uses all successful fits; first failure: {diag['first_draw_failure']}",
+            RuntimeWarning, stacklevel=2)
+    return draws[usable]
 
 
-def _bootstrap_fit(target, calibration, method, eta, population, protocol, rng,
-                   count, probs, compute_interval, diag, alternating):
-    if method == "mle" and population == "label_shift":
-        extended = protocol == "paper"
-        initial = mle_estimate(target, calibration, interior_starts=extended, alternating=alternating)
+def _paired_bootstrap_draws(target, calibration, count, rng):
+    """Resample the target counts and the full random-calibration table independently."""
+    n, m = int(target.sum()), int(calibration.sum())
+    k = len(target)
+    return (rng.multinomial(n, target / n, size=count),
+            rng.multinomial(m, (calibration / m).ravel(), size=count).reshape(-1, k, k))
+
+
+def _bootstrap_fit(target, calibration, method, eta, population, rng, count, probs,
+                   compute_interval, diag, alternating, bootstrap_samples):
+    k = len(target)
+    transfer_mle = method == "mle" and population == "label_shift"
+    if transfer_mle:
+        initial = mle_estimate(target, calibration, alternating=alternating)
         point = initial[0]
 
         def fit(v, c):
-            return mle_estimate(v, c, initial if extended else None, interior_starts=extended)[0]
+            estimate, _ = mle_estimate(v, c, initial)
+            if np.shape(estimate) != (k,):
+                raise ValueError("Bootstrap MLE must return a K-vector.")
+            # Validate without changing the estimate used in the percentiles.
+            clean_simplex_roundoff(estimate)
+            return estimate
     else:
         if method == "mle":
             fit = matched_mle_marginals
         elif method == "ppi":
             def fit(v, c):
-                return project_to_simplex(ppi_estimate(v, c)[0])
+                return project_to_simplex(raw_ppi(v, c))
         else:
             fit = partial(estimate_ccc, pseudocount=eta)
         point = fit(target, calibration)
+        if method != "ppi" and not np.isfinite(point).all():
+            name = "Matched MLE" if method == "mle" else "Solver"
+            raise ArithmeticError(f"{name} returned a nonfinite point estimate.")
     if not compute_interval:
         return point, None, None, "ok"
-    n, m, k = int(target.sum()), int(calibration.sum()), len(target)
-    vstar = rng.multinomial(n, target / n, size=count)
-    cstar = rng.multinomial(m, (calibration / m).ravel(), size=count).reshape(-1, k, k)
+
     minimum = (4 * count + 4) // 5
-    if protocol == "k20" and population == "label_shift" and method in (
-            "constrained_bootstrap", "shrinkage_bootstrap"):
-        minimum = count
-    result = _draw_summary(zip(vstar, cstar), fit, count, minimum, probs, diag)
-    if result is None:
-        # A failed bootstrap leaves the original-sample point estimate intact.
-        missing = np.full(k, np.nan)
+    diag.update(draws_requested=count, minimum_usable=minimum)
+    missing = np.full(k, np.nan)
+    try:
+        vstar, cstar = bootstrap_samples(target, calibration, count, rng)
+    except Exception as exc:
+        diag["failure_reason"] = f"Bootstrap resampling: {type(exc).__name__}: {exc}"
         return point, missing, missing, "bootstrap_incomplete"
-    _, low, high = result
+
+    try:
+        if method == "ppi":
+            if np.shape(vstar) != (count, k) or np.shape(cstar) != (count, k, k):
+                raise ValueError(f"PPI requires all {count} paired draws.")
+            # Project each paired fit before taking the marginal percentiles.
+            n, m = target.sum(), calibration.sum()
+            raw = vstar / n + (cstar.sum(axis=2) - cstar.sum(axis=1)) / m
+            finite = np.isfinite(raw).all(axis=1)
+            diag["draws_usable"] = int(finite.sum())
+            if diag["draws_usable"] < minimum:
+                raise RuntimeError("PPI bootstrap has insufficient finite fits.")
+            draws = project_to_simplex(raw[finite])
+        else:
+            draws = _draws_above_threshold(vstar, cstar, fit, diag, k, transfer_mle=transfer_mle)
+        low, high = np.quantile(draws, probs, axis=0)
+    except Exception as exc:
+        # A failed bootstrap leaves the original-sample point estimate intact.
+        diag["failure_reason"] = f"{type(exc).__name__}: {exc}"
+        return point, missing, missing, "bootstrap_incomplete"
     return point, low, high, "ok"
 
 
+def _validate_result_shape(point, low, high, k, interval):
+    values = (point,) if interval is None else (point, low, high)
+    if any(np.shape(value) != (k,) for value in values):
+        raise ValueError("Method results must contain K components.")
+
+
+def _count_interval(counts, probs):
+    """Classwise Clopper–Pearson intervals, including empty and full counts."""
+    total = counts.sum()
+    return np.asarray([_clopper_pearson(x, total, probs) for x in counts]).T
+
+
 def estimate_prevalence(target_counts, calibration_counts=None, *, method="constrained_bootstrap",
-                        population="matched", protocol="auto", confidence_level=.95,
+                        population="matched", confidence_level=.95,
                         interval="auto", n_bootstrap=1500, n_draws=4000, rng=None,
                         strength=20., anchor_epsilon=.05, chains=4, iterations=6000,
                         burn_in=2000, stan_directory=None, stan_adapt_delta=None,
@@ -105,13 +171,29 @@ def estimate_prevalence(target_counts, calibration_counts=None, *, method="const
     Label shift allows distinct prevalences but retains shared confusion rows.
 
     Methods accept descriptive names in METHODS or the source CSV identifiers.
-    The paper protocol uses projected PPI with percentile bootstrap. The k20
-    protocol uses raw PPI with untruncated Wald intervals and the K20 transfer
-    fitting rules. Auto chooses k20 at K=20 and paper elsewhere. interval=None
-    suppresses bounds. rng is a seed or NumPy Generator. Stan uses independent
+    PPI projects the original estimate and each paired bootstrap fit onto the
+    probability simplex before computing marginal percentiles. interval=None suppresses bounds.
+    rng is a seed or NumPy Generator. Stan uses independent
     chains, iterations including burn-in, and temporary CSVs unless a directory
     is supplied. See docs/multiclass.md for diagnostics and failure policies.
     """
+    return _estimate_prevalence(
+        target_counts, calibration_counts, method=method, population=population,
+        confidence_level=confidence_level, interval=interval, n_bootstrap=n_bootstrap,
+        n_draws=n_draws, rng=rng, strength=strength, anchor_epsilon=anchor_epsilon,
+        chains=chains, iterations=iterations, burn_in=burn_in, stan_directory=stan_directory,
+        stan_adapt_delta=stan_adapt_delta, stan_max_treedepth=stan_max_treedepth,
+        mle_alternating=mle_alternating,
+    )
+
+
+def _estimate_prevalence(target_counts, calibration_counts=None, *, method="constrained_bootstrap",
+                         population="matched", confidence_level=.95, interval="auto",
+                         n_bootstrap=1500, n_draws=4000, rng=None, strength=20., anchor_epsilon=.05,
+                         chains=4, iterations=6000, burn_in=2000, stan_directory=None,
+                         stan_adapt_delta=None, stan_max_treedepth=10, mle_alternating=False,
+                         bootstrap_samples=_paired_bootstrap_draws):
+    """The simulation runner can share its paired bootstrap samples across methods."""
     k = np.size(target_counts)
     if k < 2:
         raise ValueError("target_counts requires at least two classes")
@@ -122,13 +204,11 @@ def estimate_prevalence(target_counts, calibration_counts=None, *, method="const
         method = next((name for name, source in _SOURCE.items() if source == method), None)
     if method is None:
         raise ValueError(f"method must be one of {METHODS} or their source identifiers")
-    if population not in ("matched", "label_shift") or protocol not in ("auto", "paper", "k20"):
-        raise ValueError("population must be matched/label_shift and protocol must be auto/paper/k20")
-    if protocol == "auto":
-        protocol = "k20" if k == 20 else "paper"
+    if population not in ("matched", "label_shift"):
+        raise ValueError("population must be 'matched' or 'label_shift'")
     if not isinstance(mle_alternating, bool):
         raise TypeError("mle_alternating must be bool")
-    if mle_alternating and (method, population, protocol) != ("mle", "label_shift", "paper"):
+    if mle_alternating and (method, population) != ("mle", "label_shift"):
         raise ValueError("Alternating MLE starts require the paper label-shift MLE")
     if interval not in ("auto", None):
         raise ValueError("interval must be 'auto' or None")
@@ -141,7 +221,7 @@ def estimate_prevalence(target_counts, calibration_counts=None, *, method="const
     probs = _interval_probs(confidence_level)
     generator = _rng(rng)
     missing = np.full(k, np.nan)
-    settings = dict(population=population, protocol=protocol, n_target=int(target.sum()),
+    settings = dict(population=population, n_target=int(target.sum()),
                     n_calibration=None if calibration is None else int(calibration.sum()))
     diag = dict(draws_requested=0, draws_usable=0)
     estimand, status, kind = "prevalence", "ok", "percentile"
@@ -149,75 +229,81 @@ def estimate_prevalence(target_counts, calibration_counts=None, *, method="const
     if method in ("shrinkage_bootstrap", "bayes_shrinkage"):
         eta = _shrinkage(k, strength, anchor_epsilon)
         settings.update(strength=float(strength), anchor_epsilon=float(anchor_epsilon))
-    try:
-        if method in ("classify_count", "labels"):
-            kind = "clopper_pearson"
-            if method == "classify_count":
-                counts, estimand = target, "predicted_prevalence"
+    # Validate user options before entering the method's numerical failure boundary.
+    if method == "moment_propagation":
+        count = _positive_int(n_draws, "n_draws", minimum=2)
+        settings["n_draws"] = count
+    elif not is_bayes and method not in ("classify_count", "labels"):
+        count = _positive_int(n_bootstrap, "n_bootstrap", minimum=2)
+        settings["n_bootstrap"] = count
+    if is_bayes:
+        from ._multiclass_stan import sample
+        kind = "credible"
+        chains = _positive_int(chains, "chains", minimum=2)
+        iterations = _positive_int(iterations, "iterations")
+        burn_in = _positive_int(burn_in, "burn_in", minimum=0)
+        if iterations - burn_in < 4:
+            raise ValueError("Stan requires at least four retained draws per chain")
+        adapt = .99 if method == "bayes_shrinkage" else .9
+        if stan_adapt_delta is not None:
+            adapt = _real(stan_adapt_delta, "stan_adapt_delta")
+        if not 0 < adapt < 1:
+            raise ValueError("stan_adapt_delta must be in (0, 1)")
+        seed = (int(rng) if isinstance(rng, (int, np.integer))
+                else int(generator.integers(1, 2**32)))
+        if not 0 <= seed < 2**32:
+            raise ValueError("Stan seed must fit uint32")
+        settings.update(chains=chains, iterations=iterations, burn_in=burn_in, adapt_delta=adapt,
+                        max_treedepth=_positive_int(stan_max_treedepth, "stan_max_treedepth"))
+        point, low, high, status, diag = sample(
+            target, calibration, np.ones((k, k)) if eta is None else eta,
+            population, probs, seed, settings, stan_directory, source_label=_SOURCE[method])
+    else:
+        try:
+            if method in ("classify_count", "labels"):
+                kind = "clopper_pearson"
+                if method == "classify_count":
+                    counts, estimand = target, "predicted_prevalence"
+                else:
+                    counts = calibration.sum(axis=1)
+                    if population == "label_shift":
+                        estimand = "calibration_prevalence"
+                point = counts / counts.sum()
+                low, high = _count_interval(counts, probs) if interval is not None else (None, None)
+            elif method == "moment_propagation":
+                kind = "component"
+                diag.update(draws_requested=count, minimum_usable=3 * count // 4 + 1)
+                q = generator.dirichlet(target + 1., size=count)
+                matrices = np.stack([generator.dirichlet(row + 1., size=count)
+                                     for row in calibration], axis=1)
+                draws = _draws_above_threshold(q, matrices, ccc_constrained_correction,
+                                              diag, k, component=True)
+                point = draws.mean(axis=0)
+                low, high = np.quantile(draws, probs, axis=0) if interval is not None else (None, None)
             else:
-                counts = calibration.sum(axis=1)
-                if population == "label_shift":
-                    estimand = "calibration_prevalence"
-            point = counts / counts.sum()
-            low, high = np.asarray([_clopper_pearson(x, counts.sum(), probs) for x in counts]).T
-        elif method == "ppi" and protocol == "k20":
-            kind = "wald"
-            point, cov = ppi_estimate(target, calibration)
-            if np.min(np.diag(cov)) < -1e-12:
-                raise ArithmeticError("Negative estimated variance beyond roundoff")
-            delta = norm.ppf(probs[1]) * np.sqrt(np.maximum(np.diag(cov), 0))
-            low, high = point - delta, point + delta
-            diag["covariance"] = cov.tolist()
-        elif method == "moment_propagation":
-            kind = "component"
-            count = _positive_int(n_draws, "n_draws", minimum=2)
-            settings["n_draws"] = count
-            q = generator.dirichlet(target + 1., size=count)
-            matrices = np.stack([generator.dirichlet(row + 1., size=count)
-                                 for row in calibration], axis=1)
-            summary = _draw_summary(zip(q, matrices), ccc_constrained_correction, count,
-                                    3 * count // 4 + 1, probs, diag)
-            if summary is None:
-                point = low = high = missing
-                status = "component_incomplete"
-            else:
-                point, low, high = summary
-        elif is_bayes:
-            from ._multiclass_stan import sample
-            kind = "credible"
-            chains = _positive_int(chains, "chains", minimum=2)
-            iterations = _positive_int(iterations, "iterations")
-            burn_in = _positive_int(burn_in, "burn_in", minimum=0)
-            if iterations - burn_in < 4:
-                raise ValueError("Stan requires at least four retained draws per chain")
-            adapt = .99 if method == "bayes_shrinkage" else .9
-            if stan_adapt_delta is not None:
-                adapt = _real(stan_adapt_delta, "stan_adapt_delta")
-            if not 0 < adapt < 1:
-                raise ValueError("stan_adapt_delta must be in (0, 1)")
-            seed = (int(rng) if isinstance(rng, (int, np.integer))
-                    else int(generator.integers(1, 2**32)))
-            if not 0 <= seed < 2**32:
-                raise ValueError("Stan seed must fit uint32")
-            settings.update(chains=chains, iterations=iterations, burn_in=burn_in, adapt_delta=adapt,
-                            max_treedepth=_positive_int(stan_max_treedepth, "stan_max_treedepth"))
-            point, low, high, status, diag = sample(
-                target, calibration, np.ones((k, k)) if eta is None else eta,
-                population, probs, seed, settings, stan_directory)
-        else:
-            count = _positive_int(n_bootstrap, "n_bootstrap", minimum=2)
-            settings["n_bootstrap"] = count
-            if method == "mle" and population == "label_shift":
-                settings["mle_alternating"] = mle_alternating
-            point, low, high, status = _bootstrap_fit(
-                target, calibration, method, eta, population, protocol, generator, count,
-                probs, interval is not None, diag, mle_alternating)
-    except _NUMERIC_ERRORS as exc:
-        if is_bayes:  # Setup/compilation exceptions require user action.
-            raise
-        diag["failure_reason"] = str(exc)
-        status = "fit_failed"
-        point = low = high = missing
+                if method == "mle" and population == "label_shift":
+                    settings["mle_alternating"] = mle_alternating
+                point, low, high, status = _bootstrap_fit(
+                    target, calibration, method, eta, population, generator, count,
+                    probs, interval is not None, diag, mle_alternating, bootstrap_samples)
+            if method in ("classify_count", "labels", "moment_propagation"):
+                _validate_result_shape(point, low, high, k, interval)
+        except Exception as exc:
+            # The K=5 PPI runner propagates original-sample errors. Its
+            # bootstrap errors are isolated in _bootstrap_fit after projection.
+            if method == "ppi":
+                raise
+            prefix = ""
+            if method == "mle":
+                prefix = "Point MLE: "
+            elif method in ("constrained_bootstrap", "shrinkage_bootstrap"):
+                prefix = "Point correction: "
+            diag["failure_reason"] = f"{prefix}{type(exc).__name__}: {exc}"
+            status = "component_incomplete" if method == "moment_propagation" else "fit_failed"
+            point = low = high = missing
+    # Bootstrap methods assemble their final result outside the interval fit's
+    # error handler. A malformed return vector is an error in the method itself.
+    _validate_result_shape(point, low, high, k, interval)
     return MulticlassResult(estimate=tuple(map(float, point)),
                             ci_lower=None if interval is None else tuple(map(float, low)),
                             ci_upper=None if interval is None else tuple(map(float, high)),

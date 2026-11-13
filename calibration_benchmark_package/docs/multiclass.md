@@ -6,7 +6,7 @@ Use the K-class estimator when the quantity of interest is a vector of class fra
 from calibration_benchmark.multiclass import estimate_prevalence
 
 fit = estimate_prevalence([49, 33, 18], [[32, 3, 1], [4, 19, 2], [2, 2, 11]],
-                          method="mle", population="matched", rng=2026)
+                          method="ppi", population="matched", rng=2026)
 print(fit.classes, fit.estimate, fit.ci_lower, fit.ci_upper, fit.status)
 ```
 
@@ -16,7 +16,7 @@ Each column of the calibration matrix and each entry of the target vector refers
 |---|---|---|
 | classify_count | CC | Target prediction fractions with Clopper–Pearson bounds for predicted fractions. Calibration is optional. |
 | labels | Labels | Observed calibration label fractions with Clopper–Pearson bounds. Under shift these describe the calibration population. |
-| ppi | PPI | Target predictions plus the average source label-minus-prediction residual. Paper protocol projects the point and bootstrap fits onto the simplex. K20 uses raw estimates and untruncated Wald bounds. Under shift this is a comparison baseline. |
+| ppi | PPI | Add calibration true-class proportions minus calibration predicted-class proportions to the target prediction proportions. Project the result onto the probability simplex. Take classwise percentiles of the projected bootstrap fits. Under label shift, PPI is a comparison baseline. |
 | constrained_bootstrap | CCC | Generalized adjusted count (GAC) solves simplex least squares with a minimum-norm tie-break. Percentile bootstrap. Empty calibration rows use uniform probabilities. |
 | shrinkage_bootstrap | Shrinkage-CCC | GAC after adding row pseudocounts. Default row strength is 20 and anchor diagonal is 0.95. |
 | moment_propagation | BMP | Propagate independent Dirichlet draws of the target predictive distribution and confusion rows through GAC. Report their mean and equal-tail quantiles. |
@@ -26,14 +26,42 @@ Each column of the calibration matrix and each entry of the target vector refers
 
 The matched Bayesian likelihood includes the calibration true-class totals as prevalence observations. The transfer model omits that factor. Stan defaults are four chains, 2,000 warmup and 4,000 retained draws per chain, with target acceptance 0.9 or 0.99 for shrinkage. Each prevalence component must have finite rank R-hat below 1.01 and bulk ESS at least 400. If any component fails either check, the fit reports `sampler_diagnostic_flag` and returns unavailable estimates and bounds for all classes. Divergences and tree-depth hits are reported separately. CmdStan setup follows the package README. `stan_directory` keeps chain CSVs in independent fit folders. Otherwise only the compiled model is cached.
 
-The dispatcher accepts the descriptive names and the paper identifiers. `interval=None` returns point estimates alone. Bootstrap intervals ordinarily require at least 80% of all requested attempts (1,200 of 1,500 by default). BMP requires strictly more than 75% (over 3,000 of 4,000). Numerical failures remain in diagnostics. Bounds are componentwise and need not form simultaneous intervals or sum to one.
+The dispatcher accepts the descriptive names and the paper identifiers. `interval=None` returns point estimates alone. Intervals are marginal for each class. `fit.interval_available` and `fit.failure_reason` follow the input class order. A finite point can still be used when its interval is unavailable. In the matched study, a failed class interval retains its returned endpoints and a false availability flag. The label-shift study sets both failed endpoints to NaN. Both accept finite, ordered bounds outside [0, 1].
 
-`protocol="auto"` uses the K=5 paper rules for dimensions other than 20 and the K=20 implementation at 20. Choose `"paper"` or `"k20"` explicitly to hold the method definition fixed when comparing across dimensions. K20 transfer GAC requires every bootstrap fit to succeed, and its transfer MLE uses the original multistarts without the K=5 interior or original-fit bootstrap starts. The scalable K20 active-set solver handles all dimensions. For the paper transfer MLE, set `mle_alternating=True` for optional alternating updates before polishing the original-data fit. The transfer MLE’s nonsaturated multistart optimization is numerical and may fail or be expensive.
+Bootstrap intervals use all successful draws when at least 80% of the requested draws succeed (1,200 of 1,500 by default). Below the cutoff, the original point estimate is retained with unavailable bounds. Each label-shift MLE bootstrap fit must return a prevalence vector on the simplex within the study's numerical tolerance. If some fits fail but enough succeed, the method issues a warning and uses all successful fits. BMP requires strictly more than 75% successful component draws (3,001 of 4,000 by default) to report either the mean or the interval. Neither method replaces a failed draw.
 
-The implementation is adapted from group revision `8eb3c4db5dfbbd4137ff4d5bd466876645b593e9`, in `k=5-random-calibration/multi_matched.py`, `k=5-random-calibration/multi_class_transfer.py`, `k20/k20_matched.py`, and `k20/k20_transfer.py`. All package calculations run independently of a group checkout.
+Methods with the same bootstrap budget share their resamples in each simulated dataset. If resampling fails, each affected method retains its original point and reports the shared failure. An error projecting the original PPI estimate propagates to the caller. An error projecting its bootstrap draws leaves the original estimate available. Stan sampling and diagnostic failures are recorded for the affected method. The runner reports divergences and tree-depth hits as warnings, and continues to other fits. Invalid arguments, model setup failures, and user interrupts propagate.
+
+The GAC solver uses the study's simplex-face search through five classes. For larger vectors it solves the same constrained least-squares problem numerically, with a minimum-norm tie-break for nonunique solutions. The label-shift MLE includes interior starts and uses the original fit as an additional start for bootstrap refits. Set `mle_alternating=True` for optional alternating updates before polishing the original fit. The transfer MLE’s nonsaturated multistart optimization can be expensive and may fail.
+
+## Simulation
+
+```python
+from calibration_benchmark.multiclass_simulation import (
+    k5_reference_scenarios, run_multiclass_benchmark, summarize_multiclass,
+)
+from calibration_benchmark.multiclass_plotting import plot_multiclass_performance
+
+study = run_multiclass_benchmark(
+    **k5_reference_scenarios()["sparse_and_skewed_good"],
+    n_target=500, n_calibration=500, n_reps=20, seed=2026,
+    methods=["classify_count", "labels", "ppi"],
+    method_options={"ppi": {"n_bootstrap": 200}},
+)
+summary = summarize_multiclass(study)
+figure = plot_multiclass_performance(study)
+```
+
+The example uses sparse target prevalence `[.80, .08, .05, .04, .03]` and skewed calibration prevalence `[.50, .20, .15, .10, .05]`. Both samples use the same confusion matrix. The preset collection also includes seven matched designs. For a custom scenario, pass your own `prevalence` and `confusion` and optionally a distinct `calibration_prevalence`. The module's `K5_SAMPLE_SIZE_SETTINGS` gives the five study pairs in (target size, total calibration size) order. The runner records counts and seeds and shares each dataset and paired bootstrap stream across methods. Use `simulation.save_benchmark` for CSV/JSON export.
+
+`multiclass_replication_metrics(study)` returns one row per method and replication. The summary and performance figure both use these rows. L1 error and vector RMSE use complete point estimates. Coverage and width require finite, ordered intervals for every class and, where recorded, a true availability flag for each interval. Coverage is the fraction of classes covered within a replication, averaged over replications. The summary includes the two availability counts and the Monte Carlo standard error of coverage. By default all methods are compared with target prevalence. Pass `truth="estimand"` to score CC against predicted prevalence and shift Labels against calibration prevalence.
+
+The performance figure shows the replication distributions of L1 error and width, with 5th and 95th percentile whiskers. Diamonds show means. The coverage panel shows the observed mean and the requested confidence level. For individual fits, `plot_multiclass_estimate(fit)` shows classwise point estimates and intervals. Both helpers return Matplotlib figures that can be saved with `figure.savefig(...)`. [Runnable notebook](../examples/multiclass_usage.ipynb)
+
+The methods and scenarios follow `multi_matched.py` and `multi_class_transfer.py` at revision `45b853e`. The replication metrics and figure summaries follow `plot_paper.py` from the same directory. All package calculations run independently of a group checkout. [K=5 study sources](https://github.com/yiqunchen/calibration-benchmark/tree/45b853ecc5260b5fc46ba6d2373782cdc3438d90/k%3D5-random-calibration)
 
 ## Validation scope
 
-On test counts at K=5 and K=20, all seven non-Stan methods agreed with the programs from that revision under matched and label-shift sampling (absolute tolerance 2e-10). For the K=20 bootstrapped methods, the comparison replays the same 12 paired target and calibration resamples, since NumPy versions can produce different multinomial samples with the same integer seed. Method checks cover a nonsaturated transfer MLE, empty calibration rows and columns, and minimum-norm fitting for a singular matrix. At K=5, real CmdStan 2.35.0 runs for weak and shrinkage priors in both populations agreed with the group sampler’s means and interval endpoints to the same tolerance (four chains, 600 warmup and 1,000 retained draws per chain, seed 777).
+On a fixed five-class count table, all seven non-Stan methods agreed with the matched and label-shift reference programs to within `2e-15` for every point estimate and endpoint (12 paired bootstrap draws, 16 component draws). For replication 0 in all ten K=5 scenarios, the generated counts matched the pinned study programs exactly. Projected PPI points and both endpoints agreed within `1e-14` using N=500, m=100, seed 2026 and 25 paired bootstrap draws. Package tests also cover empty calibration rows and columns, minimum-norm fitting for a singular matrix, and cases in which projection puts a class on the simplex boundary. An earlier K=5 validation compared CmdStan 2.35.0 posterior means and endpoints for both priors in both populations with the group implementations (absolute tolerance `2e-10`, four chains, 600 warmup and 1,000 retained draws per chain, seed 777).
 
-For replicate 0 at N=m=500, replay of the scripts at that revision matched the tested non-Stan fits in the balanced/good matched and sparse/skewed good transfer cells to floating-point precision (all seven matched methods and six transfer methods, excluding transfer MLE in this archive spot check). Against the saved CSVs, the largest absolute difference among these estimates and endpoints was 0.00368 for matched MLE and 0.00105 for transfer PPI. Transfer GAC and shrinkage-GAC endpoints also differed. No full archive replay or population-wide coverage study was run.
+The saved paper tables and the current scripts are distinct references. For replicate 0 at N=m=500, current-code replay matched the tested non-Stan fits in the balanced/good matched and sparse/skewed good transfer cells to floating-point precision (all seven matched methods and six transfer methods, excluding transfer MLE in this archive spot check). Against the saved CSVs, the largest absolute difference among these estimates and endpoints was 0.00368 for matched MLE and 0.00105 for transfer PPI. Transfer GAC and shrinkage-GAC endpoints also differed. No full archive replay or population-wide coverage study was run.

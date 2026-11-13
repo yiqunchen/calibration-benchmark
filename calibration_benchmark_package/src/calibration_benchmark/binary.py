@@ -119,7 +119,8 @@ def _bootstrap(V, C, *, pseudocount, n_bootstrap, rng, tol, probs,
     f, t = _rates(Cstar, pseudocount=pseudocount)
     draws = _clip01(_raw_corrected_count(Vstar[:, 1] / V.sum(), f, t, tol=tol))
     usable = np.isfinite(draws)
-    # Each policy uses the same attempted draws; only the minimum count differs.
+    # The 80% rule permits at most one failed draw per five attempts. Integer
+    # division rounds the allowed failures down for budgets such as six draws.
     minimum = {"fail": n_bootstrap, "min_80pct": n_bootstrap - n_bootstrap // 5,
                "omit": 1}[bootstrap_invalid]
     n_usable = int(usable.sum())

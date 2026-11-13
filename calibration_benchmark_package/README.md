@@ -83,14 +83,14 @@ from calibration_benchmark.multiclass import estimate_prevalence as estimate_mul
 fit = estimate_multiclass(
     target_counts=[49, 33, 18],
     calibration_counts=[[32, 3, 1], [4, 19, 2], [2, 2, 11]],
-    population="matched", method="mle", rng=2026,
+    population="matched", method="ppi", rng=2026,
 )
 for label, estimate, low, high in zip(fit.classes, fit.estimate, fit.ci_lower, fit.ci_upper):
     print(label, estimate, low, high)
 print(fit.status)
 ```
 
-A `MulticlassResult` holds one estimate and one marginal interval per class. Use `population="label_shift"` when class prevalence can differ between calibration and target. The default protocol applies the K=20 study rules at exactly 20 classes and the K=5 paper rules elsewhere. The guide lists all nine methods and explains the protocol differences. [K-class methods](docs/multiclass.md)
+A `MulticlassResult` holds one estimate and one marginal interval per class. The package applies the K=5 study methods at every class count. For `ppi`, it projects the corrected prevalence vector onto the probability simplex, so the estimates are nonnegative and sum to one. It repeats the projection for each paired bootstrap draw before taking classwise percentiles. Use `population="label_shift"` when prevalence can differ between calibration and target. In that setting, PPI is a comparison baseline. [K-class methods](docs/multiclass.md)
 
 ## Stratified calibration and Stan backend
 
@@ -135,6 +135,25 @@ Twenty replicates and 200 bootstrap draws illustrate the API. The summaries repo
 
 The binary walkthrough covers estimation, diagnostics, simulation, evaluation, plots, export, and stratified counts. The original CI example compares bootstrap and asymptotic intervals. [Binary walkthrough](examples/binary_usage.ipynb) · [Bootstrap versus asymptotic CI example](examples/bootstrap_vs_asymptotic.ipynb)
 
+The K=5 simulation module includes seven matched scenarios, three label-shift scenarios, and five sample-size pairs from the study. Each method sees the same simulated counts. The performance plot shows L1 error, marginal coverage, and mean interval width using the same replications as the summary.
+
+```python
+from calibration_benchmark.multiclass_simulation import (
+    k5_reference_scenarios, run_multiclass_benchmark, summarize_multiclass,
+)
+from calibration_benchmark.multiclass_plotting import plot_multiclass_performance
+
+study = run_multiclass_benchmark(
+    **k5_reference_scenarios()["skewed_good"],
+    n_target=500, n_calibration=500, n_reps=20, seed=2026,
+    methods=["labels", "ppi"], method_options={"ppi": {"n_bootstrap": 200}},
+)
+summary = summarize_multiclass(study)
+fig = plot_multiclass_performance(study)
+```
+
+For one fitted dataset, `plot_multiclass_estimate(fit)` in the same plotting module shows the estimate and available interval for each class. [K-class walkthrough](examples/multiclass_usage.ipynb) · [Simulation and plotting guide](docs/multiclass.md#simulation)
+
 To reproduce an archived result, use `calibration_benchmark.reproduction` to verify files, execute the source notebook, and compare tables by row key. The binary walkthrough uses the full research checkout. The CI walkthrough uses the bundled reference files. [Reproduce the binary example](examples/reproduce_binary.ipynb) · [Reproduce the CI example](examples/reproduce_bootstrap_ci.ipynb) · [Reproduction guide](docs/reproduction.md)
 
 ## Layout
@@ -152,6 +171,8 @@ src/calibration_benchmark/
     _multiclass_numerics.py   K-class corrections, likelihood and interval calculations
     _multiclass_shift.py      label-shift likelihood fitting and constrained optimization
     _multiclass_stan.py       K-class Stan models and diagnostics
+    multiclass_simulation.py  K=5 scenarios, K-class benchmark runner and summaries
+    multiclass_plotting.py    class estimates and simulation performance figures
     _result.py                BinaryResult, MulticlassResult, BenchmarkResult
     _utils.py                 shared validation and numeric helpers
     simulation.py             binary random sampling, benchmark runner and exports
@@ -161,6 +182,7 @@ src/calibration_benchmark/
     reproduction.py           file checks, notebook execution and table comparisons
 examples/
     binary_usage.ipynb
+    multiclass_usage.ipynb
     bootstrap_vs_asymptotic.ipynb
     bootstrap_vs_asymptotic/reference/
     reproduce_binary.ipynb
