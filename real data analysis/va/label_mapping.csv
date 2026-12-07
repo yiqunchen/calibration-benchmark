@@ -1,0 +1,35 @@
+"va34","gs_code34","gs_text34","n"
+1,"B20","AIDS",502
+2,"J45","Asthma",47
+3,"X20","Bite of Venomous Animal",66
+4,"C50","Breast Cancer",195
+5,"D05","Cervical Cancer",155
+6,"K71","Cirrhosis",313
+7,"G18","Colorectal Cancer",99
+8,"J33","COPD",171
+9,"E10","Diabetes",414
+10,"A09","Diarrhea/Dysentery",228
+11,"W65","Drowning",106
+12,"G40","Epilepsy",48
+13,"C15","Esophageal Cancer",40
+14,"W00","Falls",173
+15,"X09","Fires",122
+16,"Y00","Homicide",167
+17,"I21","Acute Myocardial Infarction",400
+18,"D91","Leukemia/Lymphomas",156
+19,"C34","Lung Cancer",106
+20,"B54","Malaria",100
+21,"O67","Maternal",468
+22,"ZZ23","Other Cardiovascular Diseases",416
+23,"ZZ21","Other Infectious Diseases",263
+24,"ZZ27","Other Injuries",103
+25,"ZZ25","Other Non-communicable Diseases",599
+26,"J12","Pneumonia",540
+27,"T36","Poisonings",86
+28,"H61","Prostate Cancer",48
+29,"N17","Renal Failure",416
+30,"V99","Road Traffic",202
+31,"A16","Stomach Cancer",62
+32,"I64","Stroke",630
+33,"X70","Suicide",124
+34,"A15","TB",276
