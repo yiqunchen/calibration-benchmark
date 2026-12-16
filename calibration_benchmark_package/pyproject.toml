@@ -31,7 +31,7 @@ include = ["calibration_benchmark*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-calibration_benchmark = ["py.typed"]
+calibration_benchmark = ["py.typed", "data/k20/*.csv", "data/k20/*.json"]
 
 # Include the walkthroughs and bundled CI references in both source and wheel distributions.
 [tool.setuptools.data-files]

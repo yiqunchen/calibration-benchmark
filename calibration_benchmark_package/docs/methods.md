@@ -2,6 +2,8 @@
 
 For vector estimates, matched populations, and label shift, see the [K-class guide](multiclass.md).
 
+The [two-class walkthrough](../examples/binary_with_multiclass.ipynb) fits both APIs to the same counts. Use class order `[negative, positive]` and read `fit.estimate[1]` for the positive fraction. Use the binary API for fixed class quotas and the multiclass API for random calibration under label shift.
+
 ## Model and inputs
 
 The binary API estimates positive-class prevalence with random or stratified calibration. Random calibration assumes matched population prevalence. `V=[V0,V1]` counts target predictions. `C=[[TN,FP],[FN,TP]]` has true classes in rows and predicted classes in columns. Arrays are ordered (0,1). `N=sum(V)` and `m=sum(C)` must be positive. For stratified methods using calibration, both fixed row quotas must be positive. Counts must be finite nonnegative integers; integral floats are accepted. Booleans, complex values, strings, fractional counts, and totals above `2**53-1` are rejected.

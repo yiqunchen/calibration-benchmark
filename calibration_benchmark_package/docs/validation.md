@@ -25,13 +25,19 @@ The CSV includes the three policies, both methods, all denominators and per-cell
 
 ## Binary and K-class package checks
 
-On November 13, 2026, the multiclass estimator was compared with the matched and label-shift K=5 study programs at revision `45b853e`. In 118 non-Stan comparisons, point estimates and interval endpoints agreed within `2e-14`, including which values were unavailable. Classwise availability flags, failure reasons, and all 14 warnings matched. The comparisons included solver and resampling errors, malformed draws, and the cutoffs of at least 1,200 of 1,500 bootstrap draws and strictly more than 3,000 of 4,000 component draws.
+We compared the multiclass estimator with the matched and label-shift K=5 study programs. In 118 non-Stan comparisons, point estimates and interval endpoints agreed within `2e-14`, including which values were unavailable. Classwise availability flags, failure reasons, and all 14 warnings matched. The comparisons included solver and resampling errors, malformed draws, and the cutoffs of at least 1,200 of 1,500 bootstrap draws and strictly more than 3,000 of 4,000 component draws.
 
-In 36 controlled Stan comparisons, the package and reference runners received the same simulated backend outcomes. Estimates, bounds, warnings, and failure reasons matched for both priors in both populations. Earlier checks with real Stan sampling compared posterior means and intervals for both priors and populations. The simulation counts and projected PPI points and bounds were also checked against the study programs across all ten K=5 scenarios. [K-class validation](multiclass.md#validation-scope)
+In 36 controlled Stan comparisons, the package and reference runners received the same simulated backend outcomes. Estimates, bounds, warnings, and failure reasons matched for both priors in both populations. Checks with real Stan sampling compared posterior means and intervals for both priors and populations. The simulation counts and projected PPI points and bounds were also checked against the study programs across all ten K=5 scenarios. [K-class validation](multiclass.md#validation-scope)
 
-## Stan default validation (November 2026)
+For K=5 and K=20, tests inject solver failures into matched and label-shift fits for CCC and shrinkage-CCC. They verify that both methods attempt all 1,500 fits, use every successful vector at or above 1,200 successes, and withhold interval bounds at 1,199. BMP requires at least 3,001 successful draws out of 4,000.
 
-Before changing the dispatcher, both random-calibration priors were sampled through explicit Stan using CmdStan 2.35.0, CmdStanPy 1.3.2, ArviZ 0.23.4, seed 612, four chains and 3,000 retained draws per chain. Counts were `[7, 3]` and `[[8, 2], [1, 4]]`. The exact reference integrates the classifier rates and enumerates the latent target counts.
+- The [two-class walkthrough](../examples/binary_with_multiclass.ipynb) checks class order, paired CCC intervals, projected PPI, label shift and minimum-norm selection for ties.
+- The [K=5 checks](multiclass.md#validation-scope) compare estimators on identical counts and separately verify summaries of the saved results.
+- The [K=20 checks](k20.md#validation-and-interpretation) cover all 1,000 matched and 500 shifted input datasets. Selected fits test the active-set correction solver and the opt-in Newton method for label-shift MLE. The [solver policy](multiclass.md#mle-solver-policy) describes the settings for direct calls and benchmarks.
+
+## Stan default validation
+
+Both random-calibration priors were sampled with CmdStan 2.35.0, CmdStanPy 1.3.2, ArviZ 0.23.4, seed 612, four chains and 3,000 retained draws per chain. Counts were `[7, 3]` and `[[8, 2], [1, 4]]`. The exact reference integrates the classifier rates and enumerates the latent target counts.
 
 | Prior | Stan mean (exact) | Stan 95% interval (exact) | Max R-hat | Min bulk / tail ESS | Min BFMI |
 |---|---|---|---:|---:|---:|

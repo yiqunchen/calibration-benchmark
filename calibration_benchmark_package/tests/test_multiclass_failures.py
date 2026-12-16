@@ -200,3 +200,76 @@ def test_count_and_bmp_result_shape_errors_are_isolated(monkeypatch, method):
     assert result.status != "ok"
     assert result.diagnostics["failure_reason"] == "ValueError: Method results must contain K components."
     assert np.isnan([result.estimate, result.ci_lower, result.ci_upper]).all()
+
+
+@pytest.mark.parametrize("k", [5, 20])
+@pytest.mark.parametrize("population", ["matched", "label_shift"])
+@pytest.mark.parametrize("method", ["CCC", "Shrinkage-CCC"])
+@pytest.mark.parametrize("successes", [1199, 1200, 1373, 1500])
+def test_full_budget_uses_all_accepted_draws(monkeypatch, k, population, method, successes):
+    point = np.full(k, 1 / k)
+    valid = np.zeros((successes, k))
+    valid[:, 0] = np.linspace(.01, .99, successes)
+    valid[:, 1] = 1 - valid[:, 0]
+    calls = 0
+
+    def fit(v, c, pseudocount):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return point
+        # Failures precede successes so that reaching the minimum cannot stop the loop.
+        if calls <= 1 + 1500 - successes:
+            raise ArithmeticError("Unusable vector")
+        return valid[calls - 2 - (1500 - successes)]
+
+    monkeypatch.setattr(multiclass, "estimate_ccc", fit)
+    result = multiclass.estimate_prevalence(
+        np.ones(k), np.eye(k), method=method, population=population, rng=17)
+    assert calls == 1501
+    assert result.diagnostics["minimum_usable"] == 1200
+    assert result.diagnostics["draws_usable"] == successes
+    np.testing.assert_array_equal(result.estimate, point)
+    if successes < 1200:
+        assert result.status == "bootstrap_incomplete"
+        assert not any(result.interval_available)
+        assert np.isnan([result.ci_lower, result.ci_upper]).all()
+    else:
+        assert all(result.interval_available)
+        np.testing.assert_allclose([result.ci_lower, result.ci_upper],
+                                   np.quantile(valid, [.025, .975], axis=0), atol=1e-15)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"mle_solver": "invalid"}, {"mle_solver": "newton"},
+    {"method": "mle", "mle_solver": "newton", "population": "matched"},
+    {"method": "mle", "mle_solver": "newton", "population": "label_shift",
+     "mle_alternating": True},
+])
+def test_solver_options_rejected_before_sampling(kwargs):
+    with pytest.raises(ValueError, match="mle_solver|Newton|Alternating"):
+        multiclass.estimate_prevalence(np.ones(20), np.eye(20), **kwargs)
+
+
+def test_newton_bootstrap_isolates_failures_and_uses_paired_results(monkeypatch):
+    from calibration_benchmark import _multiclass_newton as newton
+
+    values = np.linspace(.01, .5, 8)
+    expected = np.zeros((8, 20))
+    expected[:, 0], expected[:, 1] = values, 1 - values
+
+    def batch(v, c):
+        if len(v) == 1:
+            return [(np.full(20, .05), np.eye(20))]
+        assert len(v) == len(c) == 10
+        return [ArithmeticError("infeasible")] + [(x, np.eye(20)) for x in expected] + [
+            (np.full(20, np.nan), np.eye(20))]
+
+    monkeypatch.setattr(newton, "mle_estimate_many", batch)
+    with pytest.warns(RuntimeWarning, match="8/10 usable"):
+        result = multiclass.estimate_prevalence(
+            np.ones(20), np.eye(20), method="mle", population="label_shift",
+            mle_solver="newton", n_bootstrap=10, rng=12)
+    assert result.diagnostics["draws_usable"] == 8
+    np.testing.assert_allclose([result.ci_lower, result.ci_upper],
+                               np.quantile(expected, [.025, .975], axis=0))

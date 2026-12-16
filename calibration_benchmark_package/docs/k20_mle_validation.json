@@ -1,0 +1,233 @@
+{
+  "scope": "One nonsaturated K=20 label-shift dataset, selected refits, reduced and full intervals and a tied saturated fit. No coverage or global optimality claim.",
+  "reference_sha256": {
+    "k20_transfer.py": "c6c76cb4decf563ce047c9d628482a62cb7419446dc27620b9ec4db2f23619ad",
+    "va_k20_ml.csv": "0e64a2cd25791f1df5c07ad2e0d93e6bbab98e9dbefb6a15d02f26ba56f9c9c9"
+  },
+  "settings": {
+    "seed_inputs": [
+      2026,
+      20,
+      20000,
+      1000,
+      0
+    ],
+    "data_seed": 3652079416,
+    "bootstrap_seed": 2532609184,
+    "counts_identical": true,
+    "point_saturated": false
+  },
+  "versions": {
+    "python": "3.11.4",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1"
+  },
+  "tolerances": {
+    "prevalence": 2e-07,
+    "log_likelihood_per_observation": 1e-10,
+    "alternate_solver_prevalence": 1e-05
+  },
+  "point": {
+    "reference_newton": {
+      "seconds": 0.15744541585445404,
+      "warnings": 0,
+      "status": "ok",
+      "log_likelihood_per_observation": -2.703246185440479,
+      "prevalence": [
+        0.03162327108438082,
+        0.039618793837860204,
+        0.009278342407981685,
+        0.015463329960047182,
+        0.0014969395124061835,
+        0.0,
+        0.015488612359303516,
+        0.11904091089486506,
+        0.006908898652076081,
+        0.06885609854920427,
+        0.0,
+        0.15601635959645685,
+        0.11602237196482655,
+        0.032778791232120595,
+        0.04143639277507402,
+        0.007595941881906647,
+        0.060095110322188144,
+        0.13130136644931337,
+        0.037549983926968775,
+        0.10942848459302011
+      ]
+    },
+    "package_newton": {
+      "seconds": 0.10786283295601606,
+      "warnings": 0,
+      "status": "ok",
+      "log_likelihood_per_observation": -2.70324618544048,
+      "prevalence": [
+        0.03162327108438082,
+        0.039618793837860204,
+        0.009278342407981685,
+        0.015463329960047182,
+        0.0014969395124061835,
+        0.0,
+        0.015488612359303516,
+        0.11904091089486506,
+        0.006908898652076081,
+        0.06885609854920427,
+        0.0,
+        0.15601635959645685,
+        0.11602237196482655,
+        0.032778791232120595,
+        0.04143639277507402,
+        0.007595941881906647,
+        0.060095110322188144,
+        0.13130136644931337,
+        0.037549983926968775,
+        0.10942848459302011
+      ]
+    },
+    "max_abs_prevalence_difference": 0.0,
+    "abs_log_likelihood_gap_per_observation": 8.881784197001252e-16,
+    "agrees": true
+  },
+  "paired_refits": {
+    "draws_generated": 1500,
+    "fits_compared": 8,
+    "reference_newton": {
+      "seconds": 0.9484837502241135,
+      "warnings": 0
+    },
+    "package_newton": {
+      "seconds": 0.8494410831481218,
+      "warnings": 0
+    },
+    "comparisons": [
+      {
+        "index": 0,
+        "reference_status": "ok",
+        "package_status": "ok",
+        "max_abs_prevalence_difference": 0.0,
+        "abs_log_likelihood_gap_per_observation": 0.0,
+        "agrees": true
+      },
+      {
+        "index": 1,
+        "reference_status": "ok",
+        "package_status": "ok",
+        "max_abs_prevalence_difference": 0.0,
+        "abs_log_likelihood_gap_per_observation": 0.0,
+        "agrees": true
+      },
+      {
+        "index": 2,
+        "reference_status": "ok",
+        "package_status": "ok",
+        "max_abs_prevalence_difference": 2.7755575615628914e-17,
+        "abs_log_likelihood_gap_per_observation": 8.881784197001252e-16,
+        "agrees": true
+      },
+      {
+        "index": 3,
+        "reference_status": "ok",
+        "package_status": "ok",
+        "max_abs_prevalence_difference": 2.7755575615628914e-17,
+        "abs_log_likelihood_gap_per_observation": 0.0,
+        "agrees": true
+      },
+      {
+        "index": 4,
+        "reference_status": "ok",
+        "package_status": "ok",
+        "max_abs_prevalence_difference": 2.7755575615628914e-17,
+        "abs_log_likelihood_gap_per_observation": 0.0,
+        "agrees": true
+      },
+      {
+        "index": 5,
+        "reference_status": "ok",
+        "package_status": "ok",
+        "max_abs_prevalence_difference": 0.0,
+        "abs_log_likelihood_gap_per_observation": 0.0,
+        "agrees": true
+      },
+      {
+        "index": 6,
+        "reference_status": "ok",
+        "package_status": "ok",
+        "max_abs_prevalence_difference": 0.0,
+        "abs_log_likelihood_gap_per_observation": 0.0,
+        "agrees": true
+      },
+      {
+        "index": 7,
+        "reference_status": "ok",
+        "package_status": "ok",
+        "max_abs_prevalence_difference": 2.7755575615628914e-17,
+        "abs_log_likelihood_gap_per_observation": 0.0,
+        "agrees": true
+      }
+    ],
+    "agrees": true
+  },
+  "reduced_interval": {
+    "draws": 8,
+    "package_status": "ok",
+    "usable": 8,
+    "max_abs_endpoint_difference": 2.7755575615628914e-17,
+    "max_abs_prevalence_difference": 0.0,
+    "agrees": true
+  },
+  "tie_and_invalid_batch": {
+    "reference_newton": {
+      "tie_max_abs_error": 9.71445146547012e-17,
+      "invalid_target_status": "failed",
+      "agrees": true
+    },
+    "package_newton": {
+      "tie_max_abs_error": 9.71445146547012e-17,
+      "invalid_target_status": "failed",
+      "agrees": true
+    },
+    "agrees": true
+  },
+  "all_newton_checks_agree": true,
+  "reference_accelerated_em_slsqp": {
+    "seconds": 234.28455429151654,
+    "status": "ok",
+    "log_likelihood_per_observation": -2.7032461854404883,
+    "prevalence": [
+      0.03162326933876293,
+      0.03961878595107858,
+      0.009278346820710355,
+      0.015463337434661458,
+      0.0014969386830765523,
+      3.9837056967035313e-19,
+      0.015488600615276338,
+      0.11904081148190249,
+      0.006908887768007724,
+      0.06885610841331524,
+      2.1452751073476157e-18,
+      0.1560163457071181,
+      0.1160223701325033,
+      0.032779055406227234,
+      0.04143633421913024,
+      0.007595828701889018,
+      0.060095110187139825,
+      0.13130142078895538,
+      0.03754995527825455,
+      0.10942849307199053
+    ],
+    "max_abs_prevalence_difference": 2.6417410663864827e-07,
+    "abs_log_likelihood_gap_per_observation": 9.325873406851315e-15,
+    "agrees": true
+  },
+  "package_multistart_slsqp": {
+    "status": "timeout",
+    "time_limit_seconds": 90
+  },
+  "full_interval": {
+    "attempts": 1500,
+    "reference_usable": 1500,
+    "package_usable": 1500,
+    "max_abs_endpoint_difference": 7.632783294297951e-17,
+    "max_abs_point_difference": 0.0
+  }
+}

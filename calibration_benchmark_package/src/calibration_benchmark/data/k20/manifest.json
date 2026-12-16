@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "matrix": {
+    "filename": "va_k20_ml.csv",
+    "source_path": "k20/va_k20_ml.csv",
+    "sha256": "0e64a2cd25791f1df5c07ad2e0d93e6bbab98e9dbefb6a15d02f26ba56f9c9c9",
+    "orientation": "rows=true class; columns=predicted class",
+    "normalization": "align columns to row labels, then normalize each row"
+  },
+  "class_labels": [
+    "Road traffic",
+    "Other injuries",
+    "Suicide",
+    "Homicide",
+    "Maternal",
+    "HIV/AIDS",
+    "Tuberculosis",
+    "Pneumonia",
+    "Diarrhea",
+    "Malaria",
+    "Other infectious",
+    "Ischemic heart disease",
+    "Stroke",
+    "Other cardiovascular",
+    "Diabetes",
+    "Renal failure",
+    "Digestive cancers",
+    "Other cancers",
+    "Cirrhosis/liver",
+    "COPD/chronic respiratory"
+  ],
+  "prevalence": [
+    0.035,
+    0.04,
+    0.015,
+    0.009,
+    0.004,
+    0.012,
+    0.026,
+    0.072,
+    0.011,
+    0.006,
+    0.043,
+    0.17,
+    0.12,
+    0.065,
+    0.055,
+    0.032,
+    0.06,
+    0.091,
+    0.045,
+    0.089
+  ],
+  "calibration_prevalence": [
+    0.038,
+    0.043,
+    0.016,
+    0.01,
+    0.006,
+    0.013,
+    0.028,
+    0.07,
+    0.012,
+    0.008,
+    0.045,
+    0.156,
+    0.115,
+    0.067,
+    0.057,
+    0.033,
+    0.062,
+    0.088,
+    0.047,
+    0.086
+  ],
+  "sample_size_settings": [
+    [
+      20000,
+      1000
+    ]
+  ],
+  "source_settings": {
+    "matched": {
+      "script_path": "k20/k20_matched.py",
+      "script_sha256": "a8d7a70256f6f0875ccd21f5a246315be3445b3309964fde00f690165e18f55a",
+      "seed": 2026,
+      "n_reps": 1000,
+      "bootstrap_draws": 1500,
+      "ccc_minimum_usable": 1200,
+      "ppi_mle_minimum_usable": 1200,
+      "bmp_draws": 4000,
+      "bmp_success_threshold_exclusive": 3000,
+      "stan_chains": 4,
+      "stan_warmup": 2000,
+      "stan_retained_per_chain": 4000,
+      "stan_max_treedepth": 10,
+      "stan_adapt_delta": {
+        "Bayes": 0.9,
+        "Shrinkage-Bayes": 0.99
+      }
+    },
+    "label_shift": {
+      "script_path": "k20/k20_transfer.py",
+      "script_sha256": "c6c76cb4decf563ce047c9d628482a62cb7419446dc27620b9ec4db2f23619ad",
+      "seed": 2026,
+      "n_reps": 500,
+      "bootstrap_draws": 1500,
+      "ccc_minimum_usable": 1200,
+      "ppi_mle_minimum_usable": 1200,
+      "bmp_draws": 4000,
+      "bmp_success_threshold_exclusive": 3000,
+      "stan_chains": 4,
+      "stan_warmup": 3000,
+      "stan_retained_per_chain": 6000,
+      "stan_max_treedepth": 12,
+      "stan_adapt_delta": {
+        "Bayes": 0.9,
+        "Shrinkage-Bayes": 0.99
+      }
+    }
+  },
+  "usage_note": "K=20 presets include the class count in the seed sequence. Pass method budgets and replication counts explicitly.",
+  "source_seed_rule": "SeedSequence([seed, K, n_target, n_calibration, rep]).spawn(5); one uint32 word per stream, replacing zero with one",
+  "package_seed_rule": "SeedSequence([seed, K, n_target, n_calibration, rep]).spawn(5); one uint32 word per stream, replacing zero with one"
+}

@@ -1,0 +1,256 @@
+{
+  "scope": "Method fits use replication zero in every K=5 cell. Each non-Stan comparison covers the point, both bounds and availability for all five classes. No coverage study.",
+  "reference_sha256": {
+    "multi_matched.py": "b19c9b2d1c27ee6b03e71b4d36b8893d19ceddecdcb542ac8706930e74a7ffba",
+    "multi_class_transfer.py": "afb8369e13dc3addeb7d4a7646c8da55645b1d4ab762beac846130d5bfbe7cb4"
+  },
+  "software": {
+    "python": "3.11.4",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "cmdstanpy": "1.3.2",
+    "cmdstan": [
+      2,
+      35
+    ]
+  },
+  "bootstrap_draws": 8,
+  "component_draws": 12,
+  "sample_size_settings": [
+    [
+      5000,
+      1000
+    ],
+    [
+      5000,
+      500
+    ],
+    [
+      5000,
+      100
+    ],
+    [
+      500,
+      500
+    ],
+    [
+      500,
+      1000
+    ]
+  ],
+  "absolute_tolerance": 2e-10,
+  "designs": {
+    "matched": {
+      "scenarios": [
+        "balanced_good",
+        "skewed_asymmetric",
+        "skewed_good",
+        "skewed_weak",
+        "sparse_asymmetric",
+        "sparse_good",
+        "sparse_weak"
+      ],
+      "cells_with_identical_counts_and_seeds": 35,
+      "stan_model_and_priors_equal": true,
+      "nonstan_comparisons": 245,
+      "max_absolute_difference_by_method": {
+        "BMP": 0.0,
+        "CC": 5.551115123125783e-17,
+        "CCC": 0.0,
+        "Labels": 5.551115123125783e-17,
+        "MLE": 0.0,
+        "PPI": 4.440892098500626e-16,
+        "Shrinkage-CCC": 0.0
+      }
+    },
+    "label_shift": {
+      "scenarios": [
+        "sparse_and_skewed_asymmetric",
+        "sparse_and_skewed_good",
+        "sparse_and_skewed_weak"
+      ],
+      "cells_with_identical_counts_and_seeds": 15,
+      "stan_model_and_priors_equal": true,
+      "nonstan_comparisons": 105,
+      "max_absolute_difference_by_method": {
+        "BMP": 0.0,
+        "CC": 5.551115123125783e-17,
+        "CCC": 0.0,
+        "Labels": 5.551115123125783e-17,
+        "MLE": 0.0,
+        "PPI": 3.3306690738754696e-16,
+        "Shrinkage-CCC": 0.0
+      }
+    }
+  },
+  "stan": {
+    "matched": {
+      "scenario": "balanced_good",
+      "n_target": 5000,
+      "n_calibration": 1000,
+      "chains": 4,
+      "warmup_per_chain": 2000,
+      "retained_per_chain": 4000,
+      "methods": {
+        "Bayes": {
+          "seed": 126325152,
+          "max_abs_difference": 0.0,
+          "reference_warning": "",
+          "max_rhat": 1.0002302086107284,
+          "min_bulk_ess": 22861.558700447476,
+          "divergences": 0,
+          "treedepth_hits": 0
+        },
+        "Shrinkage-Bayes": {
+          "seed": 3066462624,
+          "max_abs_difference": 0.0,
+          "reference_warning": "",
+          "max_rhat": 1.0004752084423125,
+          "min_bulk_ess": 18251.76141033762,
+          "divergences": 0,
+          "treedepth_hits": 0
+        }
+      }
+    },
+    "label_shift": {
+      "scenario": "sparse_and_skewed_asymmetric",
+      "n_target": 5000,
+      "n_calibration": 1000,
+      "chains": 4,
+      "warmup_per_chain": 2000,
+      "retained_per_chain": 4000,
+      "methods": {
+        "Bayes": {
+          "seed": 126325152,
+          "max_abs_difference": 0.0,
+          "reference_warning": "",
+          "max_rhat": 1.0006465014791617,
+          "min_bulk_ess": 7738.372937155754,
+          "divergences": 0,
+          "treedepth_hits": 0
+        },
+        "Shrinkage-Bayes": {
+          "seed": 3066462624,
+          "max_abs_difference": 0.0,
+          "reference_warning": "",
+          "max_rhat": 1.0005245966251073,
+          "min_bulk_ess": 8036.259572474884,
+          "divergences": 0,
+          "treedepth_hits": 0
+        }
+      }
+    }
+  },
+  "all_counts": {
+    "matched": {
+      "datasets": 35000,
+      "target_vectors_identical": 35000,
+      "calibration_tables_identical": 35000,
+      "seed_values_identical": 175000,
+      "streams": [
+        "data",
+        "bootstrap",
+        "BMP",
+        "Bayes",
+        "Shrinkage-Bayes"
+      ]
+    },
+    "label_shift": {
+      "datasets": 15000,
+      "target_vectors_identical": 15000,
+      "calibration_tables_identical": 15000,
+      "seed_values_identical": 75000,
+      "streams": [
+        "data",
+        "bootstrap",
+        "BMP",
+        "Bayes",
+        "Shrinkage-Bayes"
+      ]
+    }
+  },
+  "full_resampling": {
+    "matched": {
+      "scenario": "sparse_good",
+      "n_target": 5000,
+      "n_calibration": 1000,
+      "max_absolute_difference_by_method": {
+        "BMP": 0.0,
+        "CC": 2.7755575615628914e-17,
+        "CCC": 0.0,
+        "Labels": 4.163336342344337e-17,
+        "MLE": 0.0,
+        "PPI": 1.1102230246251565e-16,
+        "Shrinkage-CCC": 0.0
+      },
+      "draws": {
+        "PPI": {
+          "requested": 1500,
+          "usable": 1500,
+          "minimum": 1200
+        },
+        "CCC": {
+          "requested": 1500,
+          "usable": 1500,
+          "minimum": 1200
+        },
+        "Shrinkage-CCC": {
+          "requested": 1500,
+          "usable": 1500,
+          "minimum": 1200
+        },
+        "MLE": {
+          "requested": 1500,
+          "usable": 1500,
+          "minimum": 1200
+        },
+        "BMP": {
+          "requested": 4000,
+          "usable": 4000,
+          "minimum": 3001
+        }
+      }
+    },
+    "label_shift": {
+      "scenario": "sparse_and_skewed_good",
+      "n_target": 5000,
+      "n_calibration": 1000,
+      "max_absolute_difference_by_method": {
+        "BMP": 0.0,
+        "CC": 2.7755575615628914e-17,
+        "CCC": 0.0,
+        "Labels": 4.163336342344337e-17,
+        "MLE": 0.0,
+        "PPI": 1.1102230246251565e-16,
+        "Shrinkage-CCC": 0.0
+      },
+      "draws": {
+        "PPI": {
+          "requested": 1500,
+          "usable": 1500,
+          "minimum": 1200
+        },
+        "CCC": {
+          "requested": 1500,
+          "usable": 1500,
+          "minimum": 1200
+        },
+        "Shrinkage-CCC": {
+          "requested": 1500,
+          "usable": 1500,
+          "minimum": 1200
+        },
+        "MLE": {
+          "requested": 1500,
+          "usable": 1500,
+          "minimum": 1200
+        },
+        "BMP": {
+          "requested": 4000,
+          "usable": 4000,
+          "minimum": 3001
+        }
+      }
+    }
+  }
+}

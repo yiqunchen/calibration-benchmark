@@ -1,4 +1,4 @@
-"""Simplex corrections and matched estimators from the K=5 study."""
+"""Simplex corrections and matched multiclass estimators."""
 from itertools import combinations
 
 import numpy as np
@@ -101,77 +101,162 @@ def ccc_simplex_least_squares_single(q, matrix, *, full_rank):
     return minimum_norm
 
 
-def _minimum_norm_fixed_fit(design, point):
-    """Minimize squared norm with nonnegative weights at the same fitted predictions."""
-    k = len(point)
-    equalities = np.vstack((design, np.ones(k)))
-    _, singular, vt = np.linalg.svd(equalities, full_matrices=False)
-    rank = np.sum(singular > singular[0] * max(equalities.shape) * np.finfo(float).eps)
-    basis = vt[:rank]
-    rhs = basis @ point
+def _simplex_kkt_error(design, q, point):
+    gradient = design.T @ (design @ point - q)
+    return max(0.0, float(gradient @ point - gradient.min()))
 
-    def dual(multiplier):
-        # For fixed multipliers, the nonnegative minimizer is the positive
-        # part of A.T @ multiplier. Matching the equalities solves the dual.
-        weights = np.maximum(basis.T @ multiplier, 0)
-        return 0.5 * (weights @ weights) - rhs @ multiplier, basis @ weights - rhs
-
-    answer = minimize(dual, rhs, method="BFGS", jac=True,
-                      options=dict(gtol=1e-12, maxiter=1000))
-    scores = basis.T @ answer.x
-    # At a degenerate boundary, roundoff can change the apparent support.
-    # Polish that face and verify both its fixed fit and global optimality.
-    for threshold in (0, np.sqrt(np.finfo(float).eps), -SOLVER_TOL):
-        support = scores > threshold
+def _active_set_least_squares(design, q, initial=None):
+    """Fully corrective active-set QP; never enumerate supports."""
+    tol = SOLVER_TOL
+    k = design.shape[1]
+    if initial is None:
+        point = np.zeros(k)
+        point[np.argmin(np.sum((design - q[:, None]) ** 2, axis=0))] = 1
+    else:
+        point = clean_simplex_roundoff(initial)
+    support = list(np.flatnonzero(point > 0))
+    for _ in range(max(100, 20 * k * k)):
+        indices = np.asarray(support, dtype=int)
+        block = design[:, indices]
+        if len(indices) == 1:
+            weights = np.ones(1)
+        else:
+            free = np.linalg.lstsq(
+                block[:, :-1] - block[:, [-1]], q - block[:, -1], rcond=None)[0]
+            weights = np.r_[free, 1 - free.sum()]
+        if not np.isfinite(weights).all():
+            raise ArithmeticError("Nonfinite active-set solution")
         candidate = np.zeros(k)
-        candidate[support] = np.linalg.lstsq(basis[:, support], rhs, rcond=None)[0]
-        if (candidate.min() < -SOLVER_TOL or
-                np.max(np.abs(equalities @ (candidate - point))) > SOLVER_TOL):
+        candidate[indices] = weights
+        if weights.min() < -tol:
+            direction = candidate - point
+            decreasing = indices[direction[indices] < 0]
+            ratios = -point[decreasing] / direction[decreasing]
+            step = float(np.min(ratios))
+            hit = decreasing[np.isclose(ratios, step, rtol=0, atol=1e-14)]
+            point += step * direction
+            point[hit] = 0
+            point = clean_simplex_roundoff(point)
+            support = [i for i in support if point[i] > 0]
+            if not support:
+                raise ArithmeticError("Empty active set")
             continue
-        candidate = clean_simplex_roundoff(candidate)
-        certificate = linprog(
-            candidate, A_eq=basis, b_eq=rhs, bounds=(0, 1), method="highs",
-            options=dict(primal_feasibility_tolerance=SOLVER_TOL,
-                         dual_feasibility_tolerance=SOLVER_TOL),
-        )
-        if (certificate.success and candidate @ candidate - certificate.fun <= SOLVER_TOL and
-                np.max(np.abs(equalities @ (candidate - point))) <= SOLVER_TOL):
-            return candidate
-    raise ArithmeticError("No certified minimum-norm solution at the fitted predictions.")
+        point = clean_simplex_roundoff(candidate)
+        gradient = design.T @ (design @ point - q)
+        if float(gradient @ point - gradient.min()) <= tol:
+            return point
+        entering = int(np.argmin(gradient))
+        if entering in support:
+            raise ArithmeticError("Active-set stagnation before KKT convergence")
+        support = sorted([i for i in support if point[i] > 0] + [entering])
+    raise ArithmeticError("Active-set iteration limit exceeded")
 
+def _minimum_norm_fixed_fit(design, point):
+    """Minimize norm at the fixed LS fit using feasible active-set steps."""
+    tol = SOLVER_TOL
+    equality = np.vstack((design, np.ones(design.shape[1])))
+    _, singular, vt = np.linalg.svd(equality, full_matrices=False)
+    rank = int(np.sum(singular > singular.max() * max(equality.shape) * np.finfo(float).eps))
+    basis = vt[:rank]  # Independent, orthonormal equality rows.
+    target = basis @ point
+    null = vt[rank:].T
+    offset = null.T @ point
+    unconstrained = point - null @ offset
+    if unconstrained.min() >= -tol:
+        candidate = clean_simplex_roundoff(unconstrained)
+    else:
+        # At each step, minimize on the current face, then use an LP in the
+        # equality null space to find a feasible descent direction. This also
+        # handles degenerate faces where SLSQP can stop at a nonminimum.
+        candidate = point.copy()
+        face_tol = tol / 100.0
+        for _ in range(500):
+            support = candidate > face_tol
+            face = np.zeros_like(candidate)
+            face[support] = np.linalg.lstsq(
+                basis[:, support], target, rcond=1e-12)[0]
+            if np.max(np.abs(basis @ face - target)) > tol:
+                raise ArithmeticError("Minimum-norm face did not preserve the LS fit")
+            if face.min() < -face_tol:
+                direction = face - candidate
+                decreasing = direction < -face_tol
+                step = np.min(-candidate[decreasing] / direction[decreasing])
+                candidate += step * direction
+                candidate[np.abs(candidate) < face_tol] = 0
+                continue
+            candidate = np.maximum(face, 0)
+            zero = candidate <= face_tol
+            gradient = null.T @ candidate
+            direction_fit = linprog(
+                gradient, A_ub=-null[zero], b_ub=np.zeros(int(zero.sum())),
+                bounds=[(-1, 1)] * null.shape[1], method="highs")
+            if not direction_fit.success:
+                raise ArithmeticError("Minimum-norm descent LP failed: " + direction_fit.message)
+            direction = null @ direction_fit.x
+            slope = float(candidate @ direction)
+            if slope >= -face_tol:
+                break
+            decreasing = direction < -face_tol
+            boundary = np.min(-candidate[decreasing] / direction[decreasing], initial=np.inf)
+            step = min(-slope / float(direction @ direction), boundary)
+            if step < face_tol:
+                raise ArithmeticError("Minimum-norm active-set stagnated")
+            candidate += step * direction
+            candidate[np.abs(candidate) < face_tol] = 0
+        else:
+            raise ArithmeticError("Minimum-norm active-set iteration limit exceeded")
+        candidate = clean_simplex_roundoff(candidate)
+    if (np.max(np.abs(basis @ candidate - target)) > tol
+            or np.max(np.abs(design @ candidate - design @ point)) > tol):
+        raise ArithmeticError("Minimum-norm QP did not preserve the LS fit")
+    positive, zero = candidate > tol, candidate <= tol
+    # Minimize a common stationarity slack instead of demanding numerically
+    # exact equalities in HiGHS. Degenerate empirical matrices can make the
+    # latter falsely report infeasibility even for a valid minimizer.
+    positive_rows = basis[:, positive].T
+    zero_rows = basis[:, zero].T
+    inequalities = np.vstack((
+        np.column_stack((positive_rows, -np.ones(positive_rows.shape[0]))),
+        np.column_stack((-positive_rows, -np.ones(positive_rows.shape[0]))),
+        np.column_stack((-zero_rows, -np.ones(zero_rows.shape[0]))),
+    ))
+    limits = np.r_[-candidate[positive], candidate[positive], candidate[zero]]
+    objective = np.r_[np.zeros(rank), 1.0]
+    certificate = linprog(
+        objective, A_ub=inequalities, b_ub=limits,
+        bounds=[(None, None)] * rank + [(0, None)], method="highs",
+        options={"dual_feasibility_tolerance": 1e-10, "primal_feasibility_tolerance": 1e-10})
+    if not certificate.success:
+        raise ArithmeticError("Minimum-norm QP failed KKT verification: " + certificate.message)
+    residual = candidate + basis.T @ certificate.x[:-1]
+    if (np.max(np.abs(residual[positive]), initial=0) > 5 * tol
+            or np.min(residual[zero], initial=0) < -5 * tol):
+        raise ArithmeticError("Minimum-norm KKT residual exceeded tolerance")
+    return candidate
 
 def _large_simplex_least_squares(q, design, *, full_rank):
-    """Solve the same two-stage problem without listing every simplex face."""
+    """Active-set residual minimum, followed by minimum norm at the fixed fit."""
+    tol = SOLVER_TOL
     k = len(q)
-
-    def gradient(p):
-        return design.T @ (design @ p - q)
-
-    # Scale the objective and gradient together to resolve small differences
-    # between neighboring faces without changing the residual minimizer.
-    scale = 1.0 / max(np.linalg.norm(design, ord=2) ** 2, 1e-12)
-    answer = minimize(
-        lambda p: 0.5 * scale * np.sum((design @ p - q) ** 2), np.full(k, 1 / k),
-        jac=lambda p: scale * gradient(p), method="SLSQP", bounds=[(0, 1)] * k,
-        constraints=[dict(type="eq", fun=lambda p: p.sum() - 1, jac=lambda p: np.ones(k))],
-        options=dict(ftol=1e-14, maxiter=1000),
-    )
-    point = clean_simplex_roundoff(answer.x)
-    # Polish the least-squares fit on the face found by the optimizer.
-    support = np.flatnonzero(point > SOLVER_TOL)
-    if len(support) > 1:
-        block = design[:, support]
-        free = np.linalg.lstsq(block[:, :-1] - block[:, [-1]], q - block[:, -1], rcond=None)[0]
-        weights = np.r_[free, 1 - free.sum()]
-        if weights.min() >= -SOLVER_TOL:
-            point = np.zeros(k)
-            point[support] = clean_simplex_roundoff(weights)
-    grad = gradient(point)
-    if grad @ point - grad.min() > SOLVER_TOL:
-        raise ArithmeticError("Simplex residual minimum failed KKT verification.")
-    if full_rank:
-        return point
-    return _minimum_norm_fixed_fit(design, point)
+    try:
+        point = _active_set_least_squares(design, q)
+    except ArithmeticError:
+        answer = minimize(
+            lambda x: .5 * float(np.sum((design @ x - q) ** 2)), np.full(k, 1 / k),
+            jac=lambda x: design.T @ (design @ x - q), method="SLSQP",
+            bounds=[(0, None)] * k,
+            constraints=[dict(type="eq", fun=lambda x: x.sum() - 1, jac=lambda x: np.ones(k))],
+            options=dict(ftol=1e-14, maxiter=1000))
+        point = clean_simplex_roundoff(answer.x)
+        if _simplex_kkt_error(design, q, point) > tol:
+            point = _active_set_least_squares(design, q, initial=point)
+    if _simplex_kkt_error(design, q, point) > tol:
+        raise ArithmeticError("Simplex LS failed global KKT verification")
+    if not full_rank:
+        point = _minimum_norm_fixed_fit(design, point)
+        if _simplex_kkt_error(design, q, point) > 5 * tol:
+            raise ArithmeticError("Minimum-norm stage changed LS optimality")
+    return point
 
 
 def ccc_constrained_correction(q, matrix):

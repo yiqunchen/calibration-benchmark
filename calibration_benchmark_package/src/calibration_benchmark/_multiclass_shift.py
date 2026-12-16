@@ -1,4 +1,4 @@
-"""Joint target-prevalence MLE under label shift, from multi_class_transfer.py."""
+"""Joint target-prevalence MLE under label shift with multistart constrained optimization."""
 import numpy as np
 from scipy.optimize import linprog, minimize
 
@@ -242,7 +242,7 @@ def mle_estimate(target, calibration, initial_fit=None, *, alternating=False):
     """Joint label-shift MLE, then minimum ||pi||^2 at the best likelihood.
 
     rho profiles out as n/m. The saturated branch is globally certified.
-    Otherwise retain the original k+2 starts, add k+2 interior starts and
+    Otherwise use k+2 deterministic starts, k+2 interior starts and
     an optional original-data fit, and refine the best numerical likelihood.
     Optional alternating convex block fits provide additional starts;
     finite multistart is NOT a proof of global optimality. The second stage

@@ -85,15 +85,27 @@ def _paired_bootstrap_draws(target, calibration, count, rng):
 
 
 def _bootstrap_fit(target, calibration, method, eta, population, rng, count, probs,
-                   compute_interval, diag, alternating, bootstrap_samples):
+                   compute_interval, diag, alternating, bootstrap_samples, mle_solver):
     k = len(target)
     transfer_mle = method == "mle" and population == "label_shift"
     if transfer_mle:
-        initial = mle_estimate(target, calibration, alternating=alternating)
+        if mle_solver == "newton":
+            from ._multiclass_newton import mle_estimate_many
+            initial = mle_estimate_many([target], [calibration])[0]
+            if isinstance(initial, Exception):
+                raise initial
+        else:
+            initial = mle_estimate(target, calibration, alternating=alternating)
         point = initial[0]
 
         def fit(v, c):
-            estimate, _ = mle_estimate(v, c, initial)
+            if mle_solver == "newton":
+                result = next(batch)
+                if isinstance(result, Exception):
+                    raise result
+                estimate, _ = result
+            else:
+                estimate, _ = mle_estimate(v, c, initial)
             if np.shape(estimate) != (k,):
                 raise ValueError("Bootstrap MLE must return a K-vector.")
             # Validate without changing the estimate used in the percentiles.
@@ -136,6 +148,8 @@ def _bootstrap_fit(target, calibration, method, eta, population, rng, count, pro
                 raise RuntimeError("PPI bootstrap has insufficient finite fits.")
             draws = project_to_simplex(raw[finite])
         else:
+            if transfer_mle and mle_solver == "newton":
+                batch = iter(mle_estimate_many(vstar, cstar))
             draws = _draws_above_threshold(vstar, cstar, fit, diag, k, transfer_mle=transfer_mle)
         low, high = np.quantile(draws, probs, axis=0)
     except Exception as exc:
@@ -162,7 +176,8 @@ def estimate_prevalence(target_counts, calibration_counts=None, *, method="const
                         interval="auto", n_bootstrap=1500, n_draws=4000, rng=None,
                         strength=20., anchor_epsilon=.05, chains=4, iterations=6000,
                         burn_in=2000, stan_directory=None, stan_adapt_delta=None,
-                        stan_max_treedepth=10, mle_alternating=False) -> MulticlassResult:
+                        stan_max_treedepth=10, mle_alternating=False,
+                        mle_solver="slsqp") -> MulticlassResult:
     """Estimate the K class fractions and marginal intervals in input order.
 
     Supply K target prediction counts and a K by K calibration table (true
@@ -173,6 +188,10 @@ def estimate_prevalence(target_counts, calibration_counts=None, *, method="const
     Methods accept descriptive names in METHODS or the source CSV identifiers.
     PPI projects the original estimate and each paired bootstrap fit onto the
     probability simplex before computing marginal percentiles. interval=None suppresses bounds.
+    Matched MLE is closed form. Label-shift MLE checks for an exact fit
+    before using multistart SLSQP by default at every K, including K=20.
+    Only 20-class label-shift MLE accepts mle_solver="newton". If Newton
+    cannot certify a solution, a warning precedes SLSQP on the same data.
     rng is a seed or NumPy Generator. Stan uses independent
     chains, iterations including burn-in, and temporary CSVs unless a directory
     is supplied. See docs/multiclass.md for diagnostics and failure policies.
@@ -183,7 +202,7 @@ def estimate_prevalence(target_counts, calibration_counts=None, *, method="const
         n_draws=n_draws, rng=rng, strength=strength, anchor_epsilon=anchor_epsilon,
         chains=chains, iterations=iterations, burn_in=burn_in, stan_directory=stan_directory,
         stan_adapt_delta=stan_adapt_delta, stan_max_treedepth=stan_max_treedepth,
-        mle_alternating=mle_alternating,
+        mle_alternating=mle_alternating, mle_solver=mle_solver,
     )
 
 
@@ -192,7 +211,7 @@ def _estimate_prevalence(target_counts, calibration_counts=None, *, method="cons
                          n_bootstrap=1500, n_draws=4000, rng=None, strength=20., anchor_epsilon=.05,
                          chains=4, iterations=6000, burn_in=2000, stan_directory=None,
                          stan_adapt_delta=None, stan_max_treedepth=10, mle_alternating=False,
-                         bootstrap_samples=_paired_bootstrap_draws):
+                         bootstrap_samples=_paired_bootstrap_draws, mle_solver="slsqp"):
     """The simulation runner can share its paired bootstrap samples across methods."""
     k = np.size(target_counts)
     if k < 2:
@@ -206,10 +225,17 @@ def _estimate_prevalence(target_counts, calibration_counts=None, *, method="cons
         raise ValueError(f"method must be one of {METHODS} or their source identifiers")
     if population not in ("matched", "label_shift"):
         raise ValueError("population must be 'matched' or 'label_shift'")
+    if mle_solver not in ("slsqp", "newton"):
+        raise ValueError("mle_solver must be slsqp or newton")
+    if mle_solver == "newton":
+        if (method, population, k) != ("mle", "label_shift", 20):
+            raise ValueError("Newton requires a 20-class label-shift MLE")
+        if mle_alternating:
+            raise ValueError("Alternating starts require the SLSQP solver")
     if not isinstance(mle_alternating, bool):
         raise TypeError("mle_alternating must be bool")
     if mle_alternating and (method, population) != ("mle", "label_shift"):
-        raise ValueError("Alternating MLE starts require the paper label-shift MLE")
+        raise ValueError("Alternating starts require a label-shift MLE")
     if interval not in ("auto", None):
         raise ValueError("interval must be 'auto' or None")
     calibration = None if calibration_counts is None else _counts(calibration_counts, (k,k), "calibration_counts")
@@ -282,10 +308,11 @@ def _estimate_prevalence(target_counts, calibration_counts=None, *, method="cons
                 low, high = np.quantile(draws, probs, axis=0) if interval is not None else (None, None)
             else:
                 if method == "mle" and population == "label_shift":
-                    settings["mle_alternating"] = mle_alternating
+                    settings.update(mle_alternating=mle_alternating, mle_solver=mle_solver)
                 point, low, high, status = _bootstrap_fit(
                     target, calibration, method, eta, population, generator, count,
-                    probs, interval is not None, diag, mle_alternating, bootstrap_samples)
+                    probs, interval is not None, diag, mle_alternating, bootstrap_samples,
+                    mle_solver)
             if method in ("classify_count", "labels", "moment_propagation"):
                 _validate_result_shape(point, low, high, k, interval)
         except Exception as exc:

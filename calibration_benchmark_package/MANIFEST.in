@@ -4,6 +4,10 @@ recursive-include examples *.ipynb *.csv *.png manifest.json
 include ci/package.yml
 recursive-include tests *.py multiclass_reference.json
 recursive-include src *.py py.typed
+recursive-include src/calibration_benchmark/data/k20 *.csv *.json
+include validation/check_k5_archive.py validation/check_k5_reference.py
+include validation/check_k20_intervals.py validation/check_k20_mle.py
+include validation/check_k20_reference.py validation/compare_k20_solvers.py
 global-exclude __pycache__ *.py[cod] .DS_Store
 prune examples/.ipynb_checkpoints
 prune output

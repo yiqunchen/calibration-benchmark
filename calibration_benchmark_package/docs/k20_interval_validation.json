@@ -1,0 +1,96 @@
+{
+  "scope": "All K=20 simulated counts and seed streams. Ordinary CCC intervals on two selected samples only. These examples do not estimate a failure rate.",
+  "indexing": "Replication IDs start at zero. Draw and class numbers start at one.",
+  "reference_sha256": {
+    "k20_matched.py": "a8d7a70256f6f0875ccd21f5a246315be3445b3309964fde00f690165e18f55a",
+    "k20_transfer.py": "c6c76cb4decf563ce047c9d628482a62cb7419446dc27620b9ec4db2f23619ad",
+    "va_k20_ml.csv": "0e64a2cd25791f1df5c07ad2e0d93e6bbab98e9dbefb6a15d02f26ba56f9c9c9"
+  },
+  "numpy": "2.4.6",
+  "scipy": "1.17.1",
+  "absolute_tolerance": 1e-08,
+  "cases": [
+    {
+      "population": "matched",
+      "rep": 20,
+      "data_seed": 348240698,
+      "bootstrap_seed": 3210121571,
+      "datasets_checked": 1000,
+      "stream_seeds_checked": 5000,
+      "paired_bootstrap_counts_checked": 1500,
+      "minimum_usable": 1200,
+      "reference_usable": 1499,
+      "package_usable": 1500,
+      "reference_failures": {
+        "356": "ArithmeticError: Minimum-norm QP failed KKT verification: unconstrained fixed-fit minimum norm"
+      },
+      "package_failures": {},
+      "max_abs_point_difference": 0.0,
+      "max_abs_shared_fit_difference": 1.8041124150158794e-16,
+      "max_abs_shared_interval_difference": 0.0,
+      "max_abs_interval_difference": 0.00019737788448147275,
+      "endpoints_outside_tolerance": 29,
+      "largest_gap": {
+        "endpoint": "upper",
+        "class_number": 4,
+        "reference": 0.0637259373096652,
+        "package": 0.06392331519414668
+      },
+      "independent_checks": [
+        {
+          "draw": 356,
+          "matrix_rank": 19,
+          "accepted_by": "package",
+          "residual_squared": 0.0003055394659139757,
+          "norm_squared": 0.07521068773436096,
+          "simplex_error": 2.220446049250313e-16,
+          "least_squares_kkt_error": 2.2825104473198127e-16,
+          "minimum_norm_check": "fixed_fit_linear_optimality_certificate",
+          "minimum_norm_kkt_gap": 8.326672684688674e-17,
+          "checks_pass": true
+        }
+      ]
+    },
+    {
+      "population": "label_shift",
+      "rep": 146,
+      "data_seed": 394151795,
+      "bootstrap_seed": 319107750,
+      "datasets_checked": 500,
+      "stream_seeds_checked": 2500,
+      "paired_bootstrap_counts_checked": 1500,
+      "minimum_usable": 1200,
+      "reference_usable": 1499,
+      "package_usable": 1500,
+      "reference_failures": {
+        "1136": "ArithmeticError: Minimum-norm QP failed KKT verification: unconstrained fixed-fit minimum norm"
+      },
+      "package_failures": {},
+      "max_abs_point_difference": 0.0,
+      "max_abs_shared_fit_difference": 1.6653345369377348e-16,
+      "max_abs_shared_interval_difference": 0.0,
+      "max_abs_interval_difference": 5.9817442919413155e-05,
+      "endpoints_outside_tolerance": 30,
+      "largest_gap": {
+        "endpoint": "upper",
+        "class_number": 14,
+        "reference": 0.17357861169804298,
+        "package": 0.17351879425512357
+      },
+      "independent_checks": [
+        {
+          "draw": 1136,
+          "matrix_rank": 19,
+          "accepted_by": "package",
+          "residual_squared": 2.8988564610092675e-05,
+          "norm_squared": 0.08586753103580147,
+          "simplex_error": 0.0,
+          "least_squares_kkt_error": 6.201636426617085e-17,
+          "minimum_norm_check": "fixed_fit_linear_optimality_certificate",
+          "minimum_norm_kkt_gap": 0.0,
+          "checks_pass": true
+        }
+      ]
+    }
+  ]
+}

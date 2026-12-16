@@ -1,8 +1,8 @@
 # Calibration Benchmark
 
-An installable Python package for binary prevalence estimation with random or stratified calibration sampling, and for K-class prevalence estimation under matched sampling or label shift. Both APIs use `estimate_prevalence()` to select a method. The method calculations are done in private helper functions. Version 0.1 is a first implementation for review and testing.
+An installable Python package for binary prevalence estimation with random or stratified calibration sampling, and for K-class prevalence estimation under matched sampling or label shift. Both APIs use `estimate_prevalence()` to select a method. The method calculations are done in private helper functions.
 
-For binary random calibration, this release assumes independent calibration and target samples from the same population, with a fixed classifier, common class prevalence, common class-conditional error rates, and error-free calibration labels. Calibration has a fixed total size and random class counts. The observed proportions may differ because of sampling variation. Stratified calibration conditions on fixed class counts and shares the classifier error rates with the target.
+For binary random calibration, the package assumes independent calibration and target samples from the same population, with a fixed classifier, common class prevalence, common class-conditional error rates, and error-free calibration labels. Calibration has a fixed total size and random class counts. The observed proportions may differ because of sampling variation. Stratified calibration conditions on fixed class counts and shares the classifier error rates with the target.
 
 For K-class data, matched sampling assumes common class prevalence and a common confusion matrix. Under label shift, prevalence may differ between calibration and target populations while the class-conditional prediction probabilities stay the same.
 
@@ -90,7 +90,13 @@ for label, estimate, low, high in zip(fit.classes, fit.estimate, fit.ci_lower, f
 print(fit.status)
 ```
 
-A `MulticlassResult` holds one estimate and one marginal interval per class. The package applies the K=5 study methods at every class count. For `ppi`, it projects the corrected prevalence vector onto the probability simplex, so the estimates are nonnegative and sum to one. It repeats the projection for each paired bootstrap draw before taking classwise percentiles. Use `population="label_shift"` when prevalence can differ between calibration and target. In that setting, PPI is a comparison baseline. [K-class methods](docs/multiclass.md)
+A `MulticlassResult` holds one estimate and one marginal interval per class. The multiclass API infers the number of classes from the target vector. For `ppi`, it projects the corrected prevalence vector onto the probability simplex, so the estimates are nonnegative and sum to one. It repeats the projection for each paired bootstrap draw before taking classwise percentiles. Use `population="label_shift"` when prevalence can differ between calibration and target. In that setting, PPI is a comparison baseline. [K-class methods](docs/multiclass.md)
+
+For two classes, supply `[negative, positive]` and `[[TN, FP], [FN, TP]]` in the same order as the binary example. Read `fit.estimate[1]` for the positive-class fraction. The [two-class walkthrough](examples/binary_with_multiclass.ipynb) compares point estimates and intervals from both APIs on the same counts.
+
+For K=5 and K=20, CCC and shrinkage-CCC each attempt all 1,500 bootstrap fits by default. With at least 1,200 successes, all successful fits contribute to the percentiles. Otherwise the method retains a valid point estimate and marks the interval unavailable.
+
+Matched MLE uses a closed-form solution at every class count. Under label shift, MLE first checks for an exact fit and otherwise uses multistart SLSQP by default. For K=20 label shift, set `mle_solver="newton"` explicitly to use Newton for the point estimate and bootstrap refits. If Newton cannot certify a solution, the package warns and tries SLSQP on the same counts. [MLE solver policy](docs/multiclass.md#mle-solver-policy)
 
 ## Stratified calibration and Stan backend
 
@@ -154,6 +160,22 @@ fig = plot_multiclass_performance(study)
 
 For one fitted dataset, `plot_multiclass_estimate(fit)` in the same plotting module shows the estimate and available interval for each class. [K-class walkthrough](examples/multiclass_usage.ipynb) · [Simulation and plotting guide](docs/multiclass.md#simulation)
 
+The K=20 presets use the bundled confusion matrix and supply matched and label-shift scenarios. The preset leaves the MLE solver choice to the caller. This example uses eight bootstrap draws for a short demonstration.
+
+```python
+from calibration_benchmark.multiclass_simulation import k20_reference_scenarios
+
+shifted = run_multiclass_benchmark(
+    **k20_reference_scenarios()["label_shift"],
+    n_target=20000, n_calibration=1000, n_reps=1, seed=2026,
+    methods=["mle"],
+    method_options={"mle": {"mle_solver": "newton", "n_bootstrap": 8}},
+)
+print(summarize_multiclass(shifted))
+```
+
+The [K=20 walkthrough](examples/k20_usage.ipynb) covers both sampling designs. The [K=20 guide](docs/k20.md) lists the full study settings and numerical checks. The [study comparison](docs/multiclass.md#study-comparison) explains how to compare K=5 and K=20 results.
+
 To reproduce an archived result, use `calibration_benchmark.reproduction` to verify files, execute the source notebook, and compare tables by row key. The binary walkthrough uses the full research checkout. The CI walkthrough uses the bundled reference files. [Reproduce the binary example](examples/reproduce_binary.ipynb) · [Reproduce the CI example](examples/reproduce_bootstrap_ci.ipynb) · [Reproduction guide](docs/reproduction.md)
 
 ## Layout
@@ -170,8 +192,10 @@ src/calibration_benchmark/
     multiclass.py             K-class estimate_prevalence() for matched and label-shift fits
     _multiclass_numerics.py   K-class corrections, likelihood and interval calculations
     _multiclass_shift.py      label-shift likelihood fitting and constrained optimization
+    _multiclass_newton.py     Newton solver for 20-class label-shift MLE
     _multiclass_stan.py       K-class Stan models and diagnostics
-    multiclass_simulation.py  K=5 scenarios, K-class benchmark runner and summaries
+    multiclass_simulation.py  K=5 and K=20 scenarios, K-class benchmark runner and summaries
+    data/k20/                 confusion matrix and simulation settings
     multiclass_plotting.py    class estimates and simulation performance figures
     _result.py                BinaryResult, MulticlassResult, BenchmarkResult
     _utils.py                 shared validation and numeric helpers
@@ -183,12 +207,15 @@ src/calibration_benchmark/
 examples/
     binary_usage.ipynb
     multiclass_usage.ipynb
+    binary_with_multiclass.ipynb
+    k20_usage.ipynb
     bootstrap_vs_asymptotic.ipynb
     bootstrap_vs_asymptotic/reference/
     reproduce_binary.ipynb
     reproduce_bootstrap_ci.ipynb
 docs/                         methods, reproduction and validation guides
 tests/
+validation/                   K=5 and K=20 comparison scripts
 ci/package.yml                package test and build workflow
 requirements-reproduction.txt pinned dependencies for archived runs
 MANIFEST.in

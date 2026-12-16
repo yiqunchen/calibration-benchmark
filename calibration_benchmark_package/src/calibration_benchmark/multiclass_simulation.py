@@ -1,5 +1,10 @@
 """Simulate matched K-class data or label shift and evaluate whole-vector estimates."""
 from collections.abc import Mapping
+import csv
+import hashlib
+from importlib.resources import files
+import io
+import json
 import sys
 
 import numpy as np
@@ -12,11 +17,13 @@ from .multiclass import METHODS, _SOURCE, _estimate_prevalence, _paired_bootstra
 
 __all__ = [
     "K5_SAMPLE_SIZE_SETTINGS", "k5_reference_scenarios", "simulate_multiclass",
+    "K20_SAMPLE_SIZE_SETTINGS", "k20_reference_scenarios", "k20_reference_metadata",
     "run_multiclass_benchmark", "multiclass_replication_metrics", "summarize_multiclass",
 ]
 
 # Each pair gives the target size and the total calibration size used in the paper.
 K5_SAMPLE_SIZE_SETTINGS = ((5000, 1000), (5000, 500), (5000, 100), (500, 500), (500, 1000))
+K20_SAMPLE_SIZE_SETTINGS = ((20000, 1000),)
 
 
 def k5_reference_scenarios():
@@ -52,6 +59,63 @@ def k5_reference_scenarios():
         name = f"sparse_and_skewed_{classifier}"
         scenarios[name] = dict(scenario=name, prevalence=np.array(prevalence["sparse"]),
                                confusion=matrix.copy(), calibration_prevalence=np.array(prevalence["skewed"]))
+    return scenarios
+
+
+def k20_reference_metadata():
+    """Return fresh class labels, input checksums and recorded K=20 study settings.
+
+    Recorded benchmark settings describe the input scenario; they do not
+    override package inference or execution defaults.
+    """
+    resource = files("calibration_benchmark").joinpath("data", "k20", "manifest.json")
+    return json.loads(resource.read_text(encoding="utf-8"))
+
+
+def _k20_matrix(content, metadata):
+    """Verify source bytes, align predictions to true-class order, and normalize."""
+    if hashlib.sha256(content).hexdigest() != metadata["matrix"]["sha256"]:
+        raise ValueError("Bundled K=20 matrix checksum does not match its source manifest")
+    rows = list(csv.reader(io.StringIO(content.decode("utf-8-sig"))))
+    labels = metadata["class_labels"]
+    k = len(labels)
+    if len(rows) != k + 1 or any(len(row) != k + 1 for row in rows):
+        raise ValueError("K=20 matrix must have a header and a labeled square table")
+    columns, row_labels = rows[0][1:], [row[0] for row in rows[1:]]
+    if (len(set(labels)) != k or row_labels != labels or len(set(columns)) != k
+            or set(columns) != set(labels)):
+        raise ValueError("K=20 matrix labels do not match the manifest class order")
+    matrix = np.asarray([row[1:] for row in rows[1:]], dtype=float)
+    matrix = matrix[:, [columns.index(label) for label in labels]]
+    totals = matrix.sum(axis=1, keepdims=True)
+    if not np.isfinite(matrix).all() or (matrix < 0).any() or (totals <= 0).any():
+        raise ValueError("K=20 confusion rows must be finite, nonnegative and nonempty")
+    return matrix / totals
+
+
+def k20_reference_scenarios():
+    """Return independent matched and label_shift inputs for the K=20 study.
+
+    Pass a selected dictionary to run_multiclass_benchmark with ** unpacking,
+    supplying sample sizes, replication count and methods explicitly. The
+    package's usual estimators and failure policies apply at both class counts.
+    The presets specify simulation inputs; estimator settings remain explicit.
+    """
+    metadata = k20_reference_metadata()
+    resource = files("calibration_benchmark").joinpath("data", "k20", "va_k20_ml.csv")
+    matrix = _k20_matrix(resource.read_bytes(), metadata)
+    k = len(metadata["class_labels"])
+    prevalence = _simplex(metadata["prevalence"], (k,), "prevalence")
+    rho = _simplex(metadata["calibration_prevalence"], (k,), "calibration_prevalence")
+    scenarios = {}
+    for key in ("matched", "label_shift"):
+        reference = k20_reference_metadata()
+        reference["scenario_key"] = key
+        scenarios[key] = dict(scenario=f"k20_{key}", prevalence=prevalence.copy(),
+                              confusion=matrix.copy(), reference_metadata=reference,
+                              seed_includes_k=True)
+        if key == "label_shift":
+            scenarios[key]["calibration_prevalence"] = rho.copy()
     return scenarios
 
 
@@ -105,12 +169,18 @@ def _shared_bootstrap_samples():
 
 def run_multiclass_benchmark(prevalence, confusion, *, n_target, n_calibration, n_reps,
                              methods, calibration_prevalence=None, method_options=None,
-                             seed=2026, rep_start=0, scenario=None):
+                             seed=2026, rep_start=0, scenario=None, reference_metadata=None,
+                             seed_includes_k=False):
     """One study cell. Methods share counts and the paper's paired bootstrap stream.
 
     Returns BenchmarkResult tables suitable for simulation.save_benchmark.
     Use rep_start to reproduce a particular paper replicate.
     An optional scenario name labels all output tables.
+    Optional JSON-serializable reference_metadata is copied to the configuration
+    for reporting. K=20 presets set seed_includes_k=True to use the stream
+    [seed, K, n_target, n_calibration, rep]. Other runs omit K by default.
+    The preset leaves label-shift MLE on its SLSQP default. For K=20 use
+    method_options={"mle": {"mle_solver": "newton"}} to select Newton.
     Each class row records whether its interval is available and the reason
     for any failure. A Stan sampling warning is reported once per fit on stderr.
     """
@@ -120,6 +190,8 @@ def run_multiclass_benchmark(prevalence, confusion, *, n_target, n_calibration, 
     if not methods or len(set(methods)) != len(methods) or set(methods) - set(METHODS):
         raise ValueError(f"Choose distinct methods from {METHODS}")
     n_reps = _positive_int(n_reps, "n_reps")
+    if not isinstance(seed_includes_k, bool):
+        raise TypeError("seed_includes_k must be bool")
     seed = _positive_int(seed, "seed", minimum=0)
     rep_start = _positive_int(rep_start, "rep_start", minimum=0)
     n_target = _positive_int(n_target, "n_target")
@@ -129,16 +201,25 @@ def run_multiclass_benchmark(prevalence, confusion, *, n_target, n_calibration, 
         raise ValueError("method_options keys must be selected methods")
     if scenario is not None and (not isinstance(scenario, str) or not scenario.strip()):
         raise ValueError("scenario must be a nonempty name")
+    reference = None
+    if reference_metadata is not None:
+        if not isinstance(reference_metadata, Mapping):
+            raise ValueError("reference_metadata must be a JSON-serializable mapping")
+        try:
+            reference = json.loads(json.dumps(dict(reference_metadata), allow_nan=False))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("reference_metadata must be a JSON-serializable mapping") from exc
     population = "matched" if calibration_prevalence is None else "label_shift"
     rho = prevalence if calibration_prevalence is None else calibration_prevalence
     cell = dict(population=population, n_target=n_target, n_calibration=n_calibration)
     if scenario is not None:
         cell["scenario"] = scenario
     counts, records, diagnostics = [], [], []
+    entropy = [seed, len(prevalence)] if seed_includes_k else [seed]
     for rep in range(rep_start, rep_start + n_reps):
         # All methods see the same data. Bootstrap methods also share the
         # target and calibration resamples when their draw counts agree.
-        children = np.random.SeedSequence([seed, n_target, n_calibration, rep]).spawn(5)
+        children = np.random.SeedSequence([*entropy, n_target, n_calibration, rep]).spawn(5)
         seeds = {name: int(s.generate_state(1)[0]) or 1 for name, s in
                  zip(("data", "bootstrap", "BMP", "Bayes", "Shrinkage-Bayes"), children)}
         v, c = simulate_multiclass(prevalence, confusion, n_target=n_target, n_calibration=n_calibration,
@@ -169,8 +250,11 @@ def run_multiclass_benchmark(prevalence, confusion, *, n_target, n_calibration, 
                                     ci_upper=np.nan if fit.ci_upper is None else fit.ci_upper[i]))
     config = dict(**cell, K=len(prevalence), prevalence=np.asarray(prevalence).tolist(),
                   calibration_prevalence=np.asarray(rho).tolist(), confusion=np.asarray(confusion).tolist(),
-                  seed=seed, rep_start=rep_start, n_reps=n_reps, methods=list(methods),
+                  seed=seed, seed_includes_k=seed_includes_k, rep_start=rep_start,
+                  n_reps=n_reps, methods=list(methods),
                   method_options=dict(options))
+    if reference is not None:
+        config["reference_metadata"] = reference
     return BenchmarkResult(pd.DataFrame(records), pd.DataFrame(counts), pd.DataFrame(diagnostics), config)
 
 
@@ -202,13 +286,12 @@ def multiclass_replication_metrics(study, *, truth="target"):
         valid_point = np.isfinite(point).all(axis=1)
         valid_ci = (np.isfinite(low) & np.isfinite(high) & (low <= high)).all(axis=1)
         if "interval_available" in rows:
-            # Earlier tables only recorded the endpoints. Newer tables, like
-            # the paper archive, can also explicitly mark a class unavailable.
+            # An explicit availability flag can exclude an otherwise finite interval.
             flags = rows.pivot(index="rep", columns="class_id", values="interval_available")
             valid_ci &= flags.reindex(columns=classes).eq(True).fillna(False).all(axis=1).to_numpy()
         error = np.where(valid_point[:, None], point - p, np.nan)
         options = study.config.get("method_options", {}).get(method, {})
-        # Older benchmark tables stored the confidence level in the configuration.
+        # Use the configured level if the result rows omit it.
         level = (rows.confidence_level.iloc[0] if "confidence_level" in rows
                  else options.get("confidence_level", .95))
         metrics.append(pd.DataFrame(dict(
